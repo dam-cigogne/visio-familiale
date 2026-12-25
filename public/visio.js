@@ -1,0 +1,156 @@
+/* Image et son passent directement d'un appareil à l'autre. Le serveur ne sert qu'à les mettre en relation.
+   - téléphone <-> téléphone : image et son
+   - téléphone  -> écran de l'autre maison : image seule (le rétro reste muet, c'est ce qui évite l'écho) */
+export const NIVEAUX = [ // qualité envoyée, de la plus belle à la plus légère
+  { h: 720, i: 25, d: 1700e3 }, { h: 540, i: 24, d: 1000e3 }, { h: 432, i: 20, d: 650e3 }, { h: 360, i: 15, d: 380e3 },
+];
+const VIGNETTE = { h: 240, i: 15, d: 160e3 };
+
+export class Visio {
+  constructor({ envoie, change, ice, ecran = false }) {
+    Object.assign(this, { envoie, change, ice, ecran, P: new Map(), sid: "", on: false, flux: null, mic: true, cam: true, face: "user", agc: false, gens: [], codec: "auto" });
+    this.horloge = setInterval(() => this.veilleSur(), 3000);
+    if (!ecran) document.addEventListener("visibilitychange", () => { if (!document.hidden && this.on) { this.ecranAllume(); setTimeout(() => this.repareCamera(), 900); } });
+  }
+  dire(a, d) { this.envoie({ t: "sig", a, d }); }
+  audio() { return { echoCancellation: true, noiseSuppression: true, autoGainControl: this.agc }; }
+  video() { return { facingMode: this.face, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 25, max: 30 } }; }
+
+  async demarre(sid) {
+    if (this.on) return; this.on = true; this.sid = sid;
+    try {
+      if (!this.ecran) {
+        try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch {}
+        const f = await navigator.mediaDevices.getUserMedia({ audio: this.audio(), video: this.video() });
+        if (!this.on || this.sid !== sid) { f.getTracks().forEach((t) => t.stop()); return false; }
+        this.flux = f; this.applique(); this.ecranAllume();
+      } else this.flux = new MediaStream();
+      const r = await this.ice().catch(() => null); if (!this.on || this.sid !== sid) return false;
+      this.adresses = r?.ice || [{ urls: ["stun:stun.cloudflare.com:3478"] }]; this.pret = true;
+    } catch (e) { this.arrete(); throw e; }
+    this.change(); return true;
+  }
+  arrete() {
+    this.on = this.pret = false; for (const id of [...this.P.keys()]) this.ferme(id);
+    this.flux?.getTracks().forEach((t) => t.stop()); this.flux = null; this.gens = [];
+    try { this.verrou?.release(); } catch {} this.verrou = null;
+    try { if (!this.ecran && navigator.audioSession) navigator.audioSession.type = "auto"; } catch {}
+    this.change();
+  }
+  async ecranAllume() { try { if (!this.verrou || this.verrou.released) this.verrou = await navigator.wakeLock.request("screen"); this.verrouOk = true; } catch { this.verrouOk = false; } }
+  applique() { this.flux?.getAudioTracks().forEach((t) => (t.enabled = this.mic)); this.flux?.getVideoTracks().forEach((t) => { t.enabled = this.cam; t.contentHint = "motion"; }); }
+
+  /* ---- caméra ---- */
+  async remplace(genre, piste) { for (const p of this.P.values()) for (const e of p.pc.getSenders()) if (p.genre.get(e) === genre) { await e.replaceTrack(piste).catch(() => {}); } }
+  async retourne() {
+    if (!this.flux || this.occupe) return false; this.occupe = true; const avant = this.face; this.face = avant === "user" ? "environment" : "user"; let ok = true;
+    try {
+      this.flux.getVideoTracks().forEach((t) => t.stop());
+      const n = (await navigator.mediaDevices.getUserMedia({ video: this.video() })).getVideoTracks()[0];
+      if (!this.on) { n.stop(); return false; }
+      this.flux = new MediaStream([...this.flux.getAudioTracks(), n]); this.applique(); await this.remplace("video", n); for (const p of this.P.values()) this.debit(p);
+    } catch { this.face = avant; ok = false; } finally { this.occupe = false; }
+    if (!ok) await this.repareCamera(); this.change(); return ok;
+  }
+  async repareCamera(force) { // après un appel ou une autre appli, l'iPhone coupe la caméra : on la rallume
+    if (!this.on || !this.flux || this.ecran || this.occupe || document.hidden) return;
+    const malade = this.flux.getTracks().length < 2 || this.flux.getTracks().some((t) => t.readyState !== "live" || t.muted);
+    if (!malade) this.depuis = 0; else this.depuis ||= Date.now();
+    if (!force && (!malade || (Date.now() - this.depuis < 2500 && this.flux.getTracks().every((t) => t.readyState === "live")))) return;
+    this.occupe = true;
+    try {
+      const f = await navigator.mediaDevices.getUserMedia({ audio: this.audio(), video: this.video() }); if (!this.on) { f.getTracks().forEach((t) => t.stop()); return; }
+      const vieux = this.flux; this.flux = f; this.applique(); await this.remplace("audio", f.getAudioTracks()[0]); await this.remplace("video", f.getVideoTracks()[0]);
+      vieux.getTracks().forEach((t) => t.stop()); this.depuis = 0; for (const p of this.P.values()) this.debit(p); this.change();
+    } catch {} finally { this.occupe = false; }
+  }
+
+  /* ---- liaisons ---- */
+  accorde(gens, codec) { // qui est dans l'appel maintenant ?
+    this.codec = codec || "auto"; this.gens = gens; if (!this.on || !this.pret) return;
+    const moi = gens.find((g) => g.sid === this.sid); if (!moi) return; // le serveur ne nous a pas encore inscrits
+    this.m = moi.m; const L = gens.filter((g) => g.m !== moi.m && !(this.ecran && g.type === "ecran"));
+    for (const g of L) { const p = this.P.get(g.sid); if (p) { p.g = g; p.vu = Date.now(); this.debit(p); } else this.ouvre(g); }
+    this.nettoie(L);
+  }
+  nettoie(L) { for (const [id, p] of [...this.P]) if (!L.some((g) => g.sid === id) && (Date.now() - p.vu > 12000 || p.pc.connectionState === "failed" || L.some((g) => g.m === p.g.m && g.type === p.g.type))) { this.ferme(id); this.change(); } }
+  ferme(id) { const p = this.P.get(id); if (!p) return; this.P.delete(id); clearTimeout(p.t); p.pc.onicecandidate = p.pc.onconnectionstatechange = p.pc.ontrack = null; try { p.pc.close(); } catch {} this.fermee?.(id); }
+  parti(sid) { this.gens = this.gens.filter((g) => g.sid !== sid); if (this.P.has(sid)) { this.ferme(sid); this.change(); } }
+  ouvre(g) {
+    this.ferme(g.sid);
+    const pc = new RTCPeerConnection({ iceServers: this.adresses, bundlePolicy: "max-bundle" });
+    const p = { g, pc, id: g.sid, flux: new MediaStream(), file: [], genre: new Map(), niveau: 0, vu: Date.now(), ne: Date.now(), ok: false, chef: !this.ecran && (g.type === "ecran" || this.sid < g.sid) }; this.P.set(g.sid, p);
+    pc.ontrack = (e) => { p.flux.getTracks().filter((t) => t.kind === e.track.kind && t !== e.track).forEach((t) => p.flux.removeTrack(t)); if (!p.flux.getTracks().includes(e.track)) p.flux.addTrack(e.track); e.track.onunmute = () => this.change(); this.change(); };
+    pc.onicecandidate = (e) => { if (e.candidate) this.dire(g.sid, { c: e.candidate.toJSON() }); };
+    pc.onconnectionstatechange = () => { // coupure de réseau : on relance la liaison toute seule
+      clearTimeout(p.t); if (this.P.get(g.sid) !== p) return; const e = pc.connectionState;
+      if (e === "connected") { p.ok = true; this.debit(p); }
+      if (e === "failed" || e === "disconnected") p.t = setTimeout(() => this.relance(p), e === "failed" ? 300 : 3500);
+      this.change();
+    };
+    if (p.chef) {
+      for (const t of this.flux.getTracks()) if (g.type !== "ecran" || t.kind === "video") {
+        const x = pc.addTransceiver(t, { direction: g.type === "ecran" ? "sendonly" : "sendrecv", streams: [this.flux] }); p.genre.set(x.sender, t.kind);
+        if (t.kind === "video") this.prefere(x, g.type === "ecran");
+      }
+      this.offre(p);
+    }
+    this.change(); return p;
+  }
+  prefere(x, ecran) { // H.264 d'abord vers le rétro : c'est le format que ces boîtiers décodent le mieux
+    if (!ecran) return; const ordre = this.codec === "vp8" ? "video/vp8" : "video/h264";
+    try { const L = RTCRtpReceiver.getCapabilities("video").codecs; x.setCodecPreferences([...L.filter((c) => c.mimeType.toLowerCase() === ordre), ...L.filter((c) => c.mimeType.toLowerCase() !== ordre)]); } catch {}
+  }
+  relance(p) { if (this.P.get(p.id) !== p || p.pc.connectionState === "connected") return; p.chef ? this.offre(p, true) : this.dire(p.id, { re: 1 }); clearTimeout(p.t); p.t = setTimeout(() => this.relance(p), 8000); }
+  async offre(p, re) { try { await p.pc.setLocalDescription(await p.pc.createOffer(re ? { iceRestart: true } : {})); this.dire(p.id, { sdp: p.pc.localDescription }); } catch {} }
+  recoit(m) { this.suite = (this.suite || Promise.resolve()).then(() => this.traite(m)).catch(() => {}); }
+  async traite({ de, d }) {
+    if (!this.on || !this.pret || !d) return; let p = this.P.get(de);
+    if (!p) { const g = this.gens.find((x) => x.sid === de); if (!g || !d.sdp) return; p = this.ouvre(g); }
+    const pc = p.pc;
+    if (d.re) { if (p.chef) await this.offre(p, true); return; }
+    if (Number.isInteger(d.niveau)) { p.niveau = Math.max(0, Math.min(NIVEAUX.length - 1, d.niveau)); this.debit(p); return; }
+    if (d.sdp) {
+      if (d.sdp.type === "offer" && p.chef) return; if (d.sdp.type === "answer" && pc.signalingState !== "have-local-offer") return;
+      await pc.setRemoteDescription(d.sdp); for (const c of p.file.splice(0)) await pc.addIceCandidate(c).catch(() => {});
+      if (d.sdp.type === "offer") {
+        if (!this.ecran && !p.genre.size) for (const t of this.flux.getTracks()) p.genre.set(pc.addTrack(t, this.flux), t.kind);
+        await pc.setLocalDescription(await pc.createAnswer()); this.dire(de, { sdp: pc.localDescription });
+      }
+      this.debit(p);
+    }
+    if (d.c) { if (pc.remoteDescription) await pc.addIceCandidate(d.c).catch(() => {}); else p.file.push(d.c); }
+  }
+  async debit(p) { // règle la qualité envoyée à cet appareil
+    const e = p.pc.getSenders().find((x) => p.genre.get(x) === "video"), t = e?.track; if (!t || p.pc.connectionState !== "connected") return;
+    const vignette = p.g.type === "tel" && this.gens.some((g) => g.type === "ecran" && g.m === p.g.m); // sa maison a un écran : le téléphone n'a besoin que d'une petite image
+    const maisons = new Set(this.gens.map((g) => g.m)).size, n = vignette ? VIGNETTE : NIVEAUX[Math.max(p.niveau, maisons > 2 ? 1 : 0)];
+    const s = t.getSettings(), petit = Math.min(s.width || 1280, s.height || 720), ech = Math.max(1, petit / n.h), cle = [n.h, n.i, ech.toFixed(2)].join();
+    if (p.regle === cle) return; p.regle = cle;
+    try { const q = e.getParameters(); if (!q.encodings?.length) { p.regle = ""; return; } Object.assign(q.encodings[0], { maxBitrate: n.d, maxFramerate: n.i, scaleResolutionDownBy: ech }); await e.setParameters(q); } catch { p.regle = ""; }
+  }
+  veilleSur() {
+    if (!this.on || !this.pret) return; this.repareCamera(); if (!this.ecran && !document.hidden) this.ecranAllume();
+    if (this.gens.some((g) => g.sid === this.sid)) this.accorde(this.gens, this.codec);
+    for (const p of this.P.values()) if (!p.ok && !p.lent && Date.now() - p.ne > 15000) { p.lent = true; this.change(); }
+  }
+
+  /* ---- mesures ---- */
+  async mesures() {
+    const L = [];
+    for (const p of this.P.values()) {
+      const o = { sid: p.id, nom: p.g.nom, type: p.g.type, etat: p.pc.connectionState }, R = await p.pc.getStats().catch(() => null); if (!R) continue;
+      const A = p.avant || {}, N = {}, T = new Map(); R.forEach((x) => T.set(x.id, x)); const dt = (a, b) => Math.max(0, (a || 0) - (b || 0));
+      R.forEach((x) => {
+        if (x.type === "inbound-rtp" && x.kind === "video") {
+          Object.assign(N, { q: x.timestamp, dec: x.framesDecoded, jet: x.framesDropped, gel: x.freezeCount, oct: x.bytesReceived, tps: x.totalDecodeTime, rec: x.packetsReceived, per: x.packetsLost }); const s = dt(x.timestamp, A.q) / 1000 || 1, img = dt(x.framesDecoded, A.dec);
+          Object.assign(o, { l: x.frameWidth || 0, h: x.frameHeight || 0, ips: A.q ? Math.round(img / s) : 0, jetees: dt(x.framesDropped, A.jet), gels: dt(x.freezeCount, A.gel), kbps: A.q ? Math.round((dt(x.bytesReceived, A.oct) * 8) / 1000 / s) : 0, decode: img ? Math.round((dt(x.totalDecodeTime, A.tps) * 1000) / img) : 0, perte: Math.round((100 * dt(x.packetsLost, A.per)) / Math.max(1, dt(x.packetsReceived, A.rec) + dt(x.packetsLost, A.per))), codec: (T.get(x.codecId)?.mimeType || "").split("/")[1] || "", premiere: !A.q });
+        }
+        if (x.type === "outbound-rtp" && x.kind === "video") { N.oq = x.timestamp; N.oo = x.bytesSent; const s = dt(x.timestamp, A.oq) / 1000 || 1; Object.assign(o, { el: x.frameWidth || 0, eh: x.frameHeight || 0, eips: Math.round(x.framesPerSecond || 0), ekbps: A.oq ? Math.round((dt(x.bytesSent, A.oo) * 8) / 1000 / s) : 0, frein: x.qualityLimitationReason || "", ecodec: (T.get(x.codecId)?.mimeType || "").split("/")[1] || "" }); }
+        if (x.type === "candidate-pair" && x.state === "succeeded" && (x.nominated || x.selected) && x.currentRoundTripTime !== undefined) { o.delai = Math.round(x.currentRoundTripTime * 1000); o.relais = T.get(x.localCandidateId)?.candidateType === "relay" || T.get(x.remoteCandidateId)?.candidateType === "relay"; }
+      });
+      p.avant = N; p.mesure = o; L.push(o);
+    }
+    return L;
+  }
+}

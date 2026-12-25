@@ -1,0 +1,159 @@
+import { $, esc, lis, garde, sid, poste, Lien } from "./commun.js";
+import { Visio } from "./visio.js";
+import { VERSION, HISTORIQUE } from "./version.js";
+
+const cle = location.pathname.split("/")[2] || "";
+let S = null, lien = null, enLigne = false, onglet = "son", moi = "", veut = false, ignore = 0, mesureTv = null, bilan = [], occupe = false;
+const volumes = lis("volumes", {}); let ac = null;
+const ICONES = {
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>', micno: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3M3 3l18 18"/>',
+  cam: '<rect x="2.500" y="6.500" width="12.500" height="11" rx="2.500"/><path d="M15 11l6-3.500v9L15 13"/>', camno: '<rect x="2.500" y="6.500" width="12.500" height="11" rx="2.500"/><path d="M15 11l6-3.500v9L15 13M3 3l18 18"/>',
+  tour: '<path d="M4 12a8 8 0 0113.700-5.600L20 8.500M20 4v4.500h-4.500M20 12a8 8 0 01-13.700 5.600L4 15.500M4 20v-4.500h4.500"/>', regl: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.600"/><circle cx="8" cy="17" r="2.600"/>',
+  fin: '<path fill="currentColor" d="M3 15.500c-.8-2 .2-4 2-5 4.500-2.300 9.500-2.300 14 0 1.800 1 2.800 3 2 5l-4.500-.8-.6-2.700c-2.500-.9-5.300-.9-7.800 0l-.6 2.700z"/>',
+};
+const ic = (k, t = 28) => `<svg aria-hidden="true" width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONES[k]}</svg>`;
+const info = (t) => { const e = $("#info"); e.textContent = t; e.classList.add("vu"); clearTimeout(info.t); info.t = setTimeout(() => e.classList.remove("vu"), 6000); };
+const theme = (t) => { document.body.dataset.theme = t; $("meta[name=theme-color]").content = t === "soir" ? "#0E2226" : "#EAF0F5"; };
+theme(lis("theme", "clair"));
+
+const visio = new Visio({ envoie: (o) => lien?.envoie(o), change: () => peintAppel(), ice: () => poste("/api/ice", { cle }) });
+visio.agc = lis("agc", false); visio.face = lis("face", "user");
+visio.fermee = (id) => { const s = sons.get(id); if (s) { try { s.src.disconnect(); s.g.disconnect(); } catch {} sons.delete(id); } };
+window.__visio = visio;
+
+/* ---- entrée ---- */
+const page = (h) => { const p = $("#page"); if (p._h === h) return false; p._h = h; p.innerHTML = h; return true; };
+const logo = '<img src="/icons/icone-192.png" alt="" width="88" height="88">';
+const refuse = (r) => { lien?.arrete(); visio.arrete(); veut = false; $("#sonne").hidden = $("#appel").hidden = true; ferme(); page(`<div class="centre">${logo}<h1>${r === "appareil" ? "Accès refusé" : r === "trop" ? "Trop d’appareils" : "Lien annulé"}</h1><p>${r === "trop" ? "Trop d’appareils utilisent ce lien. Demande à Damien d’en retirer un." : "Ce lien ne marche plus sur cet appareil. Demande un nouveau lien à Damien."}</p></div>`); };
+const appareil = () => { const u = navigator.userAgent; return (/iPhone/.test(u) ? "iPhone" : /iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1) ? "iPad" : /Android/.test(u) ? "Android" : /Windows/.test(u) ? "PC Windows" : /Mac/.test(u) ? "Mac" : "Appareil") + (matchMedia("(display-mode: standalone)").matches || navigator.standalone ? " (écran d’accueil)" : ""); };
+async function entre(nom) {
+  let r; try { r = await poste("/api/entrer", { cle, nom, appareil: appareil() }); } catch { page(`<div class="centre">${logo}<h1>Pas de connexion</h1><p>Vérifie ton Wi-Fi ou ta 4G.</p><button class="gros" data-a="recharge">Réessayer</button></div>`); return; }
+  if (r.erreur) return refuse(r.erreur);
+  if (r.nouveau) { page(`<form class="centre" id="fprenom">${logo}<h1>Bienvenue</h1><label for="prenom">Ton prénom</label><input id="prenom" maxlength="24" autocomplete="given-name" required value="${esc(r.nom)}"><button class="gros">Entrer</button></form>`); return; }
+  if (!lien) lien = new Lien(() => "/ws?cle=" + cle, { ouvert() { if (veut && visio.on) lien.envoie({ t: "rejoindre", sid: moi }); }, etat(ok) { enLigne = ok; peintAppel(); }, recu });
+}
+function recu(m) {
+  if (m.t === "refus") return refuse(m.r);
+  if (m.t === "sig") return visio.recoit(m);
+  if (m.t === "parti") return visio.parti(m.sid);
+  if (m.t === "info") { info(m.m); if (m.fin) quitte(false); return; }
+  if (m.t === "mesure") { mesureTv = { ...m, q: Date.now() }; return; }
+  if (m.t !== "etat") return;
+  S = m; if (veut && visio.on && S.appel) visio.accorde(S.appel.gens, S.codec); peint();
+}
+
+/* ---- appel ---- */
+async function rejoins() {
+  if (veut || occupe) return; if (!navigator.mediaDevices?.getUserMedia) return info("La visio ne marche pas dans ce navigateur. Ouvre ton lien dans Safari (iPhone) ou Chrome (Android).");
+  occupe = veut = true; contexte(); moi = sid(); $("#sonne").hidden = true; sonnerie(false); peint(); peintAppel();
+  try { if (await visio.demarre(moi)) lien.envoie({ t: "rejoindre", sid: moi }); }
+  catch (e) { veut = false; info(e?.name === "NotAllowedError" ? "La caméra ou le micro est refusé. Autorise-les dans les réglages du navigateur pour ce site, puis réessaie." : e?.name === "NotFoundError" ? "Aucune caméra ou aucun micro trouvé sur cet appareil." : "La caméra ne répond pas. Ferme l’appli qui l’utilise (WhatsApp, FaceTime…), puis réessaie."); }
+  occupe = false; peint(); peintAppel();
+}
+function quitte(dit = true) { veut = false; if (dit) lien?.envoie({ t: "quitter" }); if (S?.appel) ignore = S.appel.depuis; visio.arrete(); ferme(); peint(); }
+
+/* volume de chaque personne : il ne bouge que si on touche son curseur */
+const sons = new Map();
+const contexte = () => { try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== "running") ac.resume().catch(() => {}); } catch {} return ac; };
+function volume(p, v) {
+  const n = volumes[p.g.m] ?? 1, piste = p.flux.getAudioTracks()[0]; let s = sons.get(p.id);
+  if (!s && n !== 1 && piste) { // l'iPhone refuse le réglage normal, et rien ne dépasse 100 % : on passe par un amplificateur
+    let ok = false; if (n < 1) { v.volume = n; ok = Math.abs(v.volume - n) < 0.02; }
+    if (!ok && contexte()?.state === "running") try { const src = ac.createMediaStreamSource(new MediaStream([piste])), g = ac.createGain(); src.connect(g).connect(ac.destination); s = { src, g, piste }; sons.set(p.id, s); } catch {}
+  }
+  if (s && s.piste !== piste && piste) { try { s.src.disconnect(); s.src = ac.createMediaStreamSource(new MediaStream([piste])); s.src.connect(s.g); s.piste = piste; } catch {} }
+  if (s && ac.state === "running") { v.muted = true; s.g.gain.value = n; } else { if (s) contexte(); v.muted = n === 0; try { v.volume = Math.min(1, n); } catch {} }
+}
+const cadre = (e) => { const v = $("video", e); if (v.videoWidth) e.classList.toggle("entier", v.videoWidth > v.videoHeight !== e.offsetWidth > e.offsetHeight); }; // image en long dans un cadre en haut : on la montre entière
+addEventListener("resize", () => document.querySelectorAll("#mur .tuile").forEach(cadre));
+function tuile(id, nom, flux, etat, moiMeme) {
+  const M = $("#mur"); let e = M.querySelector(`[data-id="${id}"]`);
+  if (!e) { e = document.createElement("div"); e.className = "tuile" + (moiMeme ? " moi" : ""); e.dataset.id = id; e.innerHTML = `<video playsinline autoplay></video><b></b><i></i>`; const w = $("video", e); if (moiMeme) w.muted = true; M.append(e); w.onresize = w.onloadedmetadata = () => cadre(e); }
+  cadre(e);
+  const v = $("video", e); if (v.srcObject !== flux) v.srcObject = flux; if (flux && v.paused) v.play().catch(() => { M.dataset.touche = "1"; });
+  $("b", e).textContent = nom; $("i", e).textContent = etat; return e;
+}
+function peintAppel() {
+  const A = $("#appel"); A.hidden = !veut; document.body.classList.toggle("enappel", veut); if (!veut) { A.innerHTML = ""; return; }
+  if (!$("#mur", A)) A.innerHTML = `<div id="mur"></div><p id="mot"></p><nav id="barre"><button data-a="mic"></button><button data-a="cam"></button><button data-a="tour">${ic("tour")}<span>Retourner</span></button><button data-a="reglages">${ic("regl")}<span>Réglages</span></button><button data-a="fin" class="rouge">${ic("fin", 34)}<span>Raccrocher</span></button></nav>`;
+  const L = [...visio.P.values()].filter((p) => p.g.type === "tel"), ecran = [...visio.gens].some((g) => g.type === "ecran" && g.m === visio.m);
+  const m = tuile("moi", "Moi", visio.flux, [!visio.mic && "Micro coupé", !visio.cam && "Caméra coupée"].filter(Boolean).join(", "), true); m.classList.toggle("miroir", visio.face === "user");
+  for (const p of L) { const c = p.pc.connectionState, e = tuile(p.id, p.g.nom, p.flux, c === "connected" ? "" : p.ok ? "Reconnexion…" : p.lent ? "Liaison impossible" : "Connexion…"); volume(p, $("video", e)); }
+  $("#mur").querySelectorAll(".tuile").forEach((e) => { if (e.dataset.id !== "moi" && !L.some((p) => p.id === e.dataset.id)) e.remove(); }); $("#mur").dataset.n = L.length;
+  $("#mot").textContent = !visio.flux ? "Autorise la caméra et le micro" : !enLigne ? "Connexion perdue, reprise en cours…" : !L.length ? "En attente des autres" : L.some((p) => p.lent && !p.ok) ? "Une liaison ne passe pas. Essayez tous les deux en Wi-Fi." : ecran ? "L’image est sur l’écran, le son sort d’ici" : "";
+  $("[data-a=mic]").innerHTML = ic(visio.mic ? "mic" : "micno") + `<span>${visio.mic ? "Micro" : "Micro coupé"}</span>`; $("[data-a=mic]").classList.toggle("coupe", !visio.mic);
+  $("[data-a=cam]").innerHTML = ic(visio.cam ? "cam" : "camno") + `<span>${visio.cam ? "Caméra" : "Caméra coupée"}</span>`; $("[data-a=cam]").classList.toggle("coupe", !visio.cam);
+  const cur = L.map((p) => p.g.m).join(); if (!$("#reglages").hidden && onglet === "son" && $("#reglages")._l !== cur) peintReglages();
+}
+function sonnerie(on) { // sonne et vibre seulement si l'appli est ouverte
+  clearInterval(sonnerie.t); if (!on) { try { navigator.vibrate?.(0); } catch {} return; }
+  const coup = () => { try { navigator.vibrate?.([400, 200, 400]); } catch {} if (ac?.state !== "running") return; [0, 0.35].forEach((d) => { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + d; o.frequency.value = d ? 660 : 523; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.32); }); };
+  coup(); sonnerie.t = setInterval(coup, 2200);
+}
+
+/* ---- accueil ---- */
+function peint() {
+  if (!S) return;
+  if (S.attente) { page(`<div class="centre">${logo}<h1>Bonjour ${esc(S.nom)}</h1><p>Damien doit accepter cet appareil. Garde cette page ouverte, elle s’ouvrira toute seule.</p><div class="points"><u></u><u></u><u></u></div></div>`); return; }
+  const G = S.appel?.gens.filter((g) => g.type === "tel") || [], demandes = (S.gestion || []).flatMap((x) => x.app.filter((y) => !y.ok).map((y) => ({ ...y, vrai: y.qui, m: x.id, qui: x.nom })));
+  page(`<header><h1>Bonjour ${esc(S.nom)}</h1><button class="carre" data-a="reglages" aria-label="Réglages">${ic("regl", 26)}</button></header>
+  ${demandes.map((d) => `<div class="demande"><p><b>${esc(d.qui)}</b> veut entrer avec un nouvel appareil : ${esc(d.nom)}${d.vrai && d.vrai !== d.qui ? `. Prénom tapé : ${esc(d.vrai)}` : ""}</p><div><button data-a="accepter" data-id="${d.m}" data-app="${d.id}" class="vert">Accepter</button><button data-a="refuser" data-id="${d.m}" data-app="${d.id}">Refuser</button></div></div>`).join("")}
+  <section class="liste"><h2>Ma famille</h2>${S.famille.filter((f) => f.id !== S.moi).map((f, i) => `<div class="qui"><span class="rond c${i % 4}" aria-hidden="true">${esc([...f.nom][0]?.toUpperCase())}</span><div><b>${esc(f.nom)}</b><small>${G.some((g) => g.m === f.id) ? "En appel" : f.la ? "Appli ouverte" : "Appli fermée"}</small></div>${f.la ? '<em aria-hidden="true"></em>' : ""}</div>`).join("") || `<p class="vide">${S.chef ? "Ajoute quelqu’un dans Réglages, onglet Famille." : "Personne d’autre pour l’instant."}</p>`}</section>
+  <button class="appeler" data-a="appeler">${ic("cam", 60)}${G.length ? `Rejoindre l’appel<small>${esc(G.map((g) => g.nom).join(", "))}</small>` : "Appeler toute<br>la famille"}</button>`);
+  const n = $("#sonne"), sonne = S.appel && !veut && !occupe && S.appel.par !== S.moi && ignore !== S.appel.depuis && Date.now() - S.appel.depuis < 90000;
+  if (sonne && n.hidden) { n.innerHTML = `${logo}<h1>${esc(S.famille.find((f) => f.id === S.appel.par)?.nom || "La famille")} appelle</h1><button class="vert" data-a="appeler">${ic("cam", 48)}Répondre</button><button data-a="ignorer">Pas maintenant</button>`; n.hidden = false; sonnerie(true); clearTimeout(peint.t); peint.t = setTimeout(() => peint(), 91000 - (Date.now() - S.appel.depuis)); }
+  if (!sonne && !n.hidden) { n.hidden = true; sonnerie(false); }
+  if (!$("#reglages").hidden && !$("#reglages").contains(document.activeElement?.closest?.("input,select"))) peintReglages(); else if ($("#reglages").hidden === false && ["famille", "ecran"].includes(onglet) && !document.activeElement?.value) peintReglages();
+}
+
+/* ---- réglages ---- */
+const ferme = () => { $("#reglages").hidden = $("#fond").hidden = true; };
+const ONGLETS = [["son", "Son"], ["camera", "Caméra"], ["ecran", "Écran"], ["famille", "Famille"], ["apparence", "Apparence"], ["essai", "Essai"]];
+const inter = (k, t, on, d = "") => `<label class="inter"><span>${t}${d ? `<small>${d}</small>` : ""}</span><input type="checkbox" data-c="${k}" ${on ? "checked" : ""}><i></i></label>`;
+const VUES = {
+  son() {
+    const L = [...visio.P.values()].filter((p) => p.g.type === "tel"); $("#reglages")._l = L.map((p) => p.g.m).join();
+    return (L.length ? L.map((p) => { const v = Math.round((volumes[p.g.m] ?? 1) * 100); return `<label class="curseur"><span>${esc(p.g.nom)}</span><output>${v} %</output><input type="range" min="0" max="150" step="5" value="${v}" data-v="${p.g.m}"></label>`; }).join("") : `<p>Pendant un appel, chaque personne a son curseur ici.</p>`)
+      + inter("agc", "Renforcer ma voix quand je suis loin", visio.agc, "Coupé par défaut : une fois allumé, le téléphone peut faire varier le volume de ta voix chez les autres.");
+  },
+  camera: () => `<div class="deux"><button data-a="face" data-f="user" class="${visio.face === "user" ? "choisi" : ""}">Avant</button><button data-a="face" data-f="environment" class="${visio.face !== "user" ? "choisi" : ""}">Arrière</button></div><button data-a="repare">Relancer la caméra</button><p>Pour filmer avec un autre appareil : ouvre ton lien dessus et rejoins l’appel. Il prend la place de celui-ci.</p>`,
+  ecran: () => `<form id="flier"><label for="code">Code affiché sur l’écran</label><div class="ligne"><input id="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required placeholder="0000"><button class="vert">Relier</button></div></form>${(S.ecrans || []).map((e) => `<div class="qui"><div><b>${esc(e.nom)}</b><small>${e.la ? "Allumé et relié" : "Éteint"}</small></div><button data-a="delier" data-id="${e.id}">Retirer</button></div>`).join("")}<p>Sur le rétroprojecteur, ouvre l’appli VISIO Familiale ou l’adresse <b>${esc(location.host)}/ecran</b>. Le son sort de ce téléphone, l’écran reste muet pour éviter l’écho.</p>${S.chef ? inter("vp8", "Autre format d’image", S.codec === "vp8", "À essayer seulement si l’image du rétro saccade ou reste noire. Raccroche puis rappelle.") : ""}`,
+  famille: () => (S.chef ? `<form id="fcreer"><label for="nouveau">Ajouter une personne</label><div class="ligne"><input id="nouveau" maxlength="24" autocomplete="off" required placeholder="Prénom"><button class="vert">Ajouter</button></div></form>` + S.gestion.map((x) => `<article><header><b>${esc(x.nom)}</b>${x.chef ? "<small>Toi</small>" : ""}</header>${x.app.map((y) => `<div class="app"><span>${esc(y.nom)}<small>${y.ok ? "Accepté" : "En attente de ton accord"}</small></span>${y.ok ? "" : `<button class="vert" data-a="accepter" data-id="${x.id}" data-app="${y.id}">Accepter</button>`}${y.id === S.app ? "<small>Cet appareil</small>" : `<button data-a="refuser" data-id="${x.id}" data-app="${y.id}">${y.ok ? "Retirer" : "Refuser"}</button>`}</div>`).join("") || "<p>Pas encore entré</p>"}${x.chef ? "" : `<div class="actions"><button class="bleu" data-a="envoyer" data-id="${x.id}">Envoyer son lien</button><button data-a="nouveaulien" data-id="${x.id}">Changer le lien</button><button data-a="supprimer" data-id="${x.id}">Supprimer</button></div>`}</article>`).join("") : `<p>Damien gère les personnes et les liens.</p>` + S.famille.map((f) => `<div class="qui"><div><b>${esc(f.nom)}</b></div></div>`).join("")),
+  apparence: () => `<div class="deux"><button data-a="theme" data-t="clair" class="${document.body.dataset.theme === "clair" ? "choisi" : ""}">Clair</button><button data-a="theme" data-t="soir" class="${document.body.dataset.theme === "soir" ? "choisi" : ""}">Soir</button></div><h3>Version ${VERSION}</h3>${HISTORIQUE.map(([v, d, t]) => `<p><b>${v}</b>, ${d}<br>${esc(t)}</p>`).join("")}`,
+  essai: () => `<p>Relais pour les réseaux difficiles : <b>${S.relais ? "installé" : "pas encore installé"}</b></p><pre id="chiffres">${esc(texteBilan())}</pre><button class="bleu" data-a="copier">Copier le bilan</button><p>Après l’essai, copie ce bilan et envoie-le à Claude.</p>`,
+};
+function peintReglages() {
+  const R = $("#reglages"), haut = $(".corps", R)?.scrollTop || 0; if (!S || S.attente) return;
+  R.innerHTML = `<header><h2>Réglages</h2><button data-a="ferme">Fermer</button></header><div class="onglets" role="tablist">${ONGLETS.map(([k, t]) => `<button role="tab" aria-selected="${k === onglet}" data-a="onglet" data-o="${k}">${t}</button>`).join("")}</div><div class="corps">${VUES[onglet]()}</div>`; $(".corps", R).scrollTop = haut;
+}
+function texteBilan() {
+  const l = [`VISIO Familiale ${VERSION}, ${appareil()}, ${new Date().toLocaleString("fr-FR")}`, `Écran gardé allumé : ${visio.verrouOk ? "oui" : visio.on ? "non pris en charge" : "à voir en appel"}`];
+  if (!bilan.length) l.push("Lance un appel pour voir les mesures.");
+  for (const m of bilan) l.push(`${m.type === "ecran" ? "Vers l’écran de l’autre maison" : m.nom} : ${m.etat}, délai ${m.delai ?? "?"} ms, ${m.relais ? "par le relais" : "liaison directe"}`, m.l ? `  reçu ${m.l}x${m.h}, ${m.ips} images/s, ${m.kbps} kb/s, perte ${m.perte} %, ${m.codec}` : "", m.el ? `  envoyé ${m.el}x${m.eh}, ${m.eips} images/s, ${m.ekbps} kb/s, ${m.ecodec}${m.frein && m.frein !== "none" ? ", limité par " + (m.frein === "cpu" ? "le téléphone" : "le réseau") : ""}` : "");
+  if (mesureTv && Date.now() - mesureTv.q < 15000) { l.push(`Écran « ${mesureTv.ecran} » (${mesureTv.info})`); for (const m of mesureTv.l) l.push(`  ${m.nom} : ${m.l || 0}x${m.h || 0}, ${m.ips ?? 0} images/s, ${m.jetees ?? 0} perdues, décodage ${m.decode ?? "?"} ms, ${m.codec || "?"}, qualité ${m.niveau || 1} sur 4`); }
+  return l.filter(Boolean).join("\n");
+}
+setInterval(async () => { if (veut && visio.on) { bilan = await visio.mesures(); } if (onglet === "essai" && !$("#reglages").hidden && $("#chiffres")) $("#chiffres").textContent = texteBilan(); if (veut) peintAppel(); }, 2000);
+
+const copie = async (t) => { try { await navigator.clipboard.writeText(t); info("Copié."); } catch { prompt("Copie ce texte :", t); } };
+const ACTIONS = {
+  recharge: () => location.reload(), appeler: rejoins, fin: () => quitte(), ferme, reglages() { $("#reglages").hidden = $("#fond").hidden = false; peintReglages(); }, onglet(b) { onglet = b.dataset.o; peintReglages(); $("#reglages .corps").scrollTop = 0; },
+  mic() { visio.mic = !visio.mic; visio.applique(); peintAppel(); }, cam() { visio.cam = !visio.cam; visio.applique(); peintAppel(); },
+  async tour() { if (!(await visio.retourne())) info("L’autre caméra ne répond pas."); garde("face", visio.face); }, async face(b) { if (visio.face !== b.dataset.f) { if (visio.on) await ACTIONS.tour(); else { visio.face = b.dataset.f; garde("face", visio.face); } } peintReglages(); }, repare: () => visio.on ? visio.repareCamera(true) : info("À utiliser pendant un appel."),
+  ignorer() { ignore = S.appel?.depuis || 0; peint(); }, theme(b) { theme(b.dataset.t); garde("theme", b.dataset.t); peintReglages(); }, copier: () => copie(texteBilan()),
+  accepter: (b) => lien.envoie({ t: "accepter", id: b.dataset.id, app: b.dataset.app }), refuser: (b) => lien.envoie({ t: "refuser", id: b.dataset.id, app: b.dataset.app }),
+  delier: (b) => sur(b, () => lien.envoie({ t: "delier", id: b.dataset.id })), nouveaulien: (b) => sur(b, () => lien.envoie({ t: "nouveaulien", id: b.dataset.id }), "L’ancien lien s’arrête. Toucher encore pour confirmer"), supprimer: (b) => sur(b, () => lien.envoie({ t: "supprimer", id: b.dataset.id })),
+  async envoyer(b) { const x = S.gestion.find((y) => y.id === b.dataset.id), u = `${location.origin}/f/${x.cle}`, t = `Bonjour ${x.nom}, voici ton lien personnel pour nos appels vidéo. Garde-le, c’est toujours le même, et ne le donne à personne.`; if (navigator.share) try { return await navigator.share({ text: t, url: u }); } catch (e) { if (e.name === "AbortError") return; } copie(t + "\n" + u); },
+};
+const sur = (b, f, t = "Toucher encore pour confirmer") => { if (b.dataset.sur) return f(); b.dataset.sur = 1; const v = b.textContent; b.textContent = t; b.classList.add("rouge"); setTimeout(() => { if (b.isConnected) { delete b.dataset.sur; b.textContent = v; b.classList.remove("rouge"); } }, 4000); };
+document.addEventListener("click", (e) => { contexte(); if (e.target.id === "fond") return ferme(); const b = e.target.closest("[data-a]"); if (b) ACTIONS[b.dataset.a]?.(b); if ($("#mur")?.dataset.touche) { delete $("#mur").dataset.touche; $("#mur").querySelectorAll("video").forEach((v) => v.play().catch(() => {})); } });
+document.addEventListener("submit", (e) => {
+  e.preventDefault(); const f = e.target.id;
+  if (f === "fprenom") { const n = $("#prenom").value.trim(); if (n) entre(n); }
+  if (f === "flier") { lien.envoie({ t: "lier", code: $("#code").value.trim(), nom: "Écran du salon" }); $("#code").value = ""; $("#code").blur(); }
+  if (f === "fcreer") { lien.envoie({ t: "creer", nom: $("#nouveau").value.trim() }); $("#nouveau").value = ""; $("#nouveau").blur(); }
+});
+document.addEventListener("input", (e) => { const m = e.target.dataset?.v; if (!m) return; volumes[m] = e.target.value / 100; garde("volumes", volumes); e.target.parentNode.querySelector("output").textContent = e.target.value + " %"; contexte(); peintAppel(); });
+document.addEventListener("change", async (e) => { const c = e.target.dataset?.c; if (c === "agc") { visio.agc = e.target.checked; garde("agc", visio.agc); if (visio.on) await visio.repareCamera(true); } if (c === "vp8") lien.envoie({ t: "codec", v: e.target.checked ? "vp8" : "auto" }); });
+addEventListener("pagehide", (e) => { if (veut && !e.persisted) lien?.envoie({ t: "quitter" }); });
+entre("");
