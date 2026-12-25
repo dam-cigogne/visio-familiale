@@ -1,4 +1,4 @@
-# VISIO Familiale
+# Visio Family
 
 Appels vidéo privés pour la famille. Un lien personnel par personne, sans compte. Rien n'est enregistré : image et son passent directement entre les appareils (WebRTC), le serveur les met seulement en relation.
 

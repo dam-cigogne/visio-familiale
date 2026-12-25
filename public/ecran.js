@@ -30,8 +30,8 @@ function peint() {
     const appelant = S?.appel && S.appel.gens.find((g) => g.m === S.appel.par);
     const h = !S && !code ? `<h1>Connexion…</h1>` : !S ? `<p>Sur ton téléphone : Réglages, onglet Écran, puis tape ce code</p><div class="code">${esc(code)}</div>`
       : S.appel && S.appel.par !== S.m && !visio.on ? `<h1>${esc(appelant?.nom || "La famille")} appelle</h1><p>Réponds sur ton téléphone</p>`
-      : S.appel && visio.on ? `<h1>En attente des autres</h1><p>L’image arrivera ici toute seule</p>` : `<h1>Prêt</h1><p>Lance ou accepte un appel sur ton téléphone, l’image arrive ici</p>`;
-    const v = `<img src="/icons/icone-192.png" alt="" width="96" height="96">${h}<small>VISIO Familiale ${VERSION}${S ? " · " + esc(S.maison) : ""}</small>`; if (A._v !== v) { A._v = v; A.innerHTML = v; }
+      : S.appel && visio.on ? `<h1>En attente des autres</h1><p>L’image arrivera ici toute seule</p><div class="points"><u></u><u></u><u></u></div>` : `<h1>Prêt</h1><p>Lance ou accepte un appel sur ton téléphone, l’image arrive ici</p>`;
+    const v = `<img class="logo" src="/icons/logo.webp" alt="Visio Family par Dam">${h}<small>Visio Family ${VERSION}${S ? " · " + esc(S.maison) : ""}</small>`; if (A._v !== v) { A._v = v; A.innerHTML = v; }
   }
   for (const p of L) {
     let e = M.querySelector(`[data-id="${p.id}"]`);

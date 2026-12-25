@@ -32,9 +32,9 @@ export default {
     const m = p.match(/^\/f\/([^/]+)(\/app\.webmanifest)?$/);
     if (m && !CLE.test(m[1])) return Response.redirect(url.origin + "/", 302);
     if (m?.[2]) return new Response(JSON.stringify({
-      name: "VISIO Familiale", short_name: "VISIO", lang: "fr", id: "/f/" + m[1], start_url: "/f/" + m[1], scope: "/", display: "standalone",
+      name: "Visio Family", short_name: "Visio Family", lang: "fr", id: "/f/" + m[1], start_url: "/f/" + m[1], scope: "/", display: "standalone",
       background_color: "#EAF0F5", theme_color: "#EAF0F5",
-      icons: [192, 512].map((t) => ({ src: `/icons/icone-${t}.png`, sizes: `${t}x${t}`, type: "image/png", purpose: "any maskable" })),
+      icons: [...[192, 512].map((t) => ({ src: `/icons/icone-${t}.png`, sizes: `${t}x${t}`, type: "image/png", purpose: "any" })), { src: "/icons/masque-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }],
     }), { headers: { "content-type": "application/manifest+json", ...ENTETES, "cache-control": "no-store" } });
     const fichier = m ? "/index.html" : p === "/" ? "/prive.html" : p === "/ecran" ? "/ecran.html" : p;
     const r = await env.ASSETS.fetch(new Request(url.origin + fichier, { headers: req.headers }));

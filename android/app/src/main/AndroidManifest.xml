@@ -3,7 +3,7 @@
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
   <uses-feature android:name="android.software.leanback" android:required="false"/>
-  <application android:label="VISIO Familiale" android:icon="@drawable/icon" android:banner="@drawable/banner"
+  <application android:label="Visio Family" android:icon="@drawable/icon" android:banner="@drawable/banner"
       android:allowBackup="false" android:hardwareAccelerated="true"
       android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
     <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:screenOrientation="landscape"
