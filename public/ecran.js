@@ -14,7 +14,7 @@ const lien = new Lien(() => "/ws?role=ecran", {
     else if (m.t === "lie") { garde("ecran", { id: m.id, secret: m.secret }); code = ""; clearTimeout(lien.r); }
     else if (m.t === "refus") { if (m.r === "delie") { try { localStorage.removeItem("visio-ecran"); } catch {} visio.arrete(); lien.refait(); } }
     else if (m.t === "sig") visio.recoit(m); else if (m.t === "parle") { parle = m.l; peint(); } else if (m.t === "parti") visio.parti(m.sid);
-    else if (m.t === "recharge") location.reload();
+    else if (m.t === "recharge") maj.force();
     else if (m.t === "etat") { S = m; garde("tv-z", m.z); if (m.vue + m.qui !== dernier) { dernier = m.vue + m.qui; vue = m.vue; choisi = m.qui; garde("tv-vue", vue); } taille(); maj.annonce(m.v); suis(); }
   },
 });

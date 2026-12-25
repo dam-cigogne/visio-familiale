@@ -65,3 +65,7 @@ pre{margin:0;padding:14px;border-radius:14px;background:var(--carte);font:15px/1
 #coupure{position:fixed;left:0;right:0;top:0;padding:14px;text-align:center;background:#C93A2E;color:#fff;font-weight:700;z-index:9}#mes{position:fixed;right:12px;top:12px;z-index:8;background:#0B1719;color:#fff;font-size:20px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-height:400px){#salon h2,#sonne .logo{display:none}#salon .logo{flex-basis:170px}}
+.ver{display:flex;align-items:center;gap:12px;text-align:left;padding:12px 18px;border-radius:16px}.ver span{flex:1}.ver u{color:var(--bleu);text-decoration:none}[data-theme=clair] .ver u{color:var(--bleu)}
+.note{background:var(--carte);border-radius:16px;padding:14px 18px}.note small{display:inline;margin-left:10px}.note ul{margin:8px 0 0;padding-left:22px}.note li{margin:4px 0}
+#neuf{position:fixed;inset:0;z-index:25;background:#0008;display:grid;place-items:center;padding:20px}#neuf>div{width:100%;max-width:460px;max-height:84vh;background:var(--fond);border-radius:24px;padding:22px 20px;display:flex;flex-direction:column;gap:14px}#neuf .corps{padding:0;gap:12px}.enappel #neuf{display:none}
+.app button{padding:10px 14px}
