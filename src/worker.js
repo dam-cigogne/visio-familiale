@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { VERSION } from "../public/version.js";
+import { cles, pousse, valide } from "./push.js";
 
 // Empreinte du lien maître (celui de Damien). Le lien lui-même n'est jamais dans le code.
 // En cas de perte : mettre ici l'empreinte SHA-256 d'une nouvelle clé, l'ancienne est alors refusée.
@@ -15,7 +16,7 @@ const empreinte = async (s) => [...new Uint8Array(await crypto.subtle.digest("SH
 const propre = (s, n) => String(s ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, n);
 
 const ENTETES = {
-  "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob: mediastream:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; worker-src 'self'; media-src 'self' blob: mediastream:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "x-robots-tag": "noindex, nofollow",
   "permissions-policy": "camera=(self), microphone=(self), screen-wake-lock=(self), geolocation=()",
 };
@@ -51,7 +52,7 @@ export default {
 export class Famille extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    ctx.blockConcurrencyWhile(async () => { this.d = (await ctx.storage.get("d")) || { membres: {}, ecrans: {}, appel: null, codec: "auto" }; });
+    ctx.blockConcurrencyWhile(async () => { this.d = (await ctx.storage.get("d")) || { membres: {}, ecrans: {}, appel: null, codec: "auto" }; this.vapid = await ctx.storage.get("vapid"); if (!this.vapid) await ctx.storage.put("vapid", (this.vapid = await cles())); });
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
   garde() { return this.ctx.storage.put("d", this.d); }
@@ -139,25 +140,38 @@ export class Famille extends DurableObject {
   accepte(a) { return a.r === "m" && !!this.d.membres[a.m]?.app[a.a]?.ok; }
   dansAppel(T = this.tous()) { // un appareil par maison, plus son écran
     const l = [];
-    for (const { ws, a } of T) if (a.s && this.accepte(a)) l.push({ ws, sid: a.s, m: a.m, nom: this.d.membres[a.m].nom || "Sans nom", type: "tel" });
-    for (const { ws, a } of T) if (a.r === "e" && a.s && this.d.ecrans[a.e]) { const m = this.d.ecrans[a.e].m; if (l.some((x) => x.type === "tel" && x.m === m)) l.push({ ws, sid: a.s, m, nom: this.d.ecrans[a.e].nom, type: "ecran" }); }
+    for (const { ws, a } of T) if (a.s && this.accepte(a)) l.push({ ws, sid: a.s, m: a.m, nom: this.d.membres[a.m].nom || "Sans nom", type: "tel", main: !!a.main });
+    for (const { ws, a } of T) if (a.r === "e" && a.s && this.d.ecrans[a.e]) { const m = this.d.ecrans[a.e].m; if (l.some((x) => x.type === "tel" && x.m === m)) l.push({ ws, sid: a.s, m, nom: this.d.ecrans[a.e].nom, type: "ecran", son: !!this.d.ecrans[a.e].son, coin: this.d.ecrans[a.e].coin !== false }); }
     return l;
   }
   diffuse(sauf) {
     const T = this.tous().filter((x) => x.ws !== sauf), D = this.d, C = this.dansAppel(T);
     if (D.appel && !C.some((x) => x.type === "tel")) { D.appel = null; this.garde(); }
-    const gens = C.map(({ sid, m, nom, type }) => ({ sid, m, nom, type })), appel = D.appel ? { depuis: D.appel.depuis, par: D.appel.par, gens } : null;
+    const gens = C.map(({ sid, m, nom, type, son, coin, main }) => ({ sid, m, nom, type, ...(main ? { main } : {}), ...(type === "ecran" ? { son, coin } : {}) })), appel = D.appel ? { depuis: D.appel.depuis, par: D.appel.par, gens, sonne: D.appel.sonne ? { ...D.appel.sonne, age: Date.now() - D.appel.sonne.q } : null } : null;
     const la = new Set(T.filter((x) => this.accepte(x.a)).map((x) => x.a.m)), ecransLa = new Map(T.filter((x) => x.a.r === "e").map((x) => [x.a.e, x.a.ver || ""]));
-    const famille = Object.entries(D.membres).map(([id, M]) => ({ id, nom: M.nom || "Sans nom", la: la.has(id) }));
+    const famille = Object.entries(D.membres).map(([id, M]) => ({ id, nom: M.nom || "Sans nom", la: la.has(id), joignable: Object.values(M.app).some((x) => x.ok && x.push) }));
     for (const { ws, a } of T) {
       if (a.r === "x") continue;
-      if (a.r === "e") { const e = D.ecrans[a.e]; if (e) this.dit(ws, { t: "etat", v: VERSION, ecran: true, z: e.z || 100, nom: e.nom, m: e.m, maison: D.membres[e.m]?.nom || "", appel, codec: D.codec }); continue; }
+      if (a.r === "e") { const e = D.ecrans[a.e]; if (e) this.dit(ws, { t: "etat", v: VERSION, ecran: true, z: e.z || 100, son: !!e.son, vol: e.vol || {}, ct: e.ct || "p", vue: e.vue || "egal", qui: e.qui || "", nom: e.nom, m: e.m, maison: D.membres[e.m]?.nom || "", appel, codec: D.codec }); continue; }
       const M = D.membres[a.m]; if (!M) continue;
       if (!this.accepte(a)) { this.dit(ws, { t: "etat", v: VERSION, attente: true, nom: M.nom }); continue; }
-      const ecrans = Object.entries(D.ecrans).filter(([, e]) => e.m === a.m).map(([id, e]) => ({ id, nom: e.nom, la: ecransLa.has(id), v: ecransLa.get(id) || "", z: e.z || 100 }));
-      this.dit(ws, { t: "etat", v: VERSION, moi: a.m, app: a.a, nom: M.nom, chef: !!M.chef, famille, ecrans, appel, codec: D.codec, relais: !!(this.env.TURN_KEY_ID && this.env.TURN_KEY_API_TOKEN),
+      const ecrans = Object.entries(D.ecrans).filter(([, e]) => e.m === a.m).map(([id, e]) => ({ id, nom: e.nom, la: ecransLa.has(id), v: ecransLa.get(id) || "", z: e.z || 100, son: !!e.son, coin: e.coin !== false, ct: e.ct || "p", vue: e.vue || "egal", qui: e.qui || "" }));
+      this.dit(ws, { t: "etat", v: VERSION, moi: a.m, app: a.a, nom: M.nom, chef: !!M.chef, vapid: this.vapid.pub, push: !!M.app[a.a].push, famille, ecrans, appel, codec: D.codec, relais: !!(this.env.TURN_KEY_ID && this.env.TURN_KEY_API_TOKEN),
         gestion: M.chef ? Object.entries(D.membres).map(([id, x]) => ({ id, nom: x.nom || "Sans nom", chef: !!x.chef, cle: x.cle, app: Object.entries(x.app).map(([i, y]) => ({ id: i, nom: y.nom, qui: y.qui, ok: y.ok, vu: y.vu })) })) : undefined });
     }
+  }
+  sonne(par, pour) { // sonnerie dans l'appli ouverte + notification, répétée 3 fois tant que personne n'a répondu
+    const m = Object.hasOwn(this.d.membres, String(pour)) && pour !== par ? pour : null, s = (this.d.appel.sonne = { q: Date.now(), par, m }), nom = this.d.membres[par].nom || "La famille";
+    const tour = async (n) => {
+      if (!this.d.appel || this.d.appel.sonne?.q !== s.q) return; const la = new Set(this.dansAppel().map((x) => x.m));
+      await Promise.all(Object.entries(this.d.membres).filter(([id]) => id !== par && (!m || id === m) && !la.has(id)).flatMap(([id, M]) => Object.keys(M.app).map((i) => this.envoiePush(id, i, { titre: `${nom} appelle`, texte: "Touche pour répondre", tag: "appel" }).catch(() => 0))));
+      if (n < 3) setTimeout(() => this.ctx.waitUntil(tour(n + 1)), 10000);
+    };
+    this.ctx.waitUntil(tour(1));
+  }
+  async envoiePush(m, i, o) {
+    const y = this.d.membres[m]?.app[i]; if (!y?.ok || !y.push) return 0;
+    const s = await pousse(this.vapid, y.push, o, "https://visio-familiale.dam-cigogne.workers.dev"); if (s === 404 || s === 410) { delete y.push; await this.garde(); } return s;
   }
   chasse(f, r) { for (const { ws, a } of this.tous()) if (f(a)) { this.dit(ws, { t: "refus", r }); this.ferme(ws, 4003, r); } }
 
@@ -177,15 +191,26 @@ export class Famille extends DurableObject {
       return;
     }
     const chef = !!D.membres[a.m].chef, M = Object.hasOwn(D.membres, String(q.id)) ? D.membres[q.id] : null;
+    if (q.t === "parle") { // qui parle : le téléphone le dit à l'écran de sa maison
+      if (a.s) for (const x of this.tous()) if (x.a.r === "e" && D.ecrans[x.a.e]?.m === a.m) this.dit(x.ws, { t: "parle", l: (Array.isArray(q.l) ? q.l : []).slice(0, 6).map((s) => propre(s, 12)) }); return;
+    }
+    if (q.t === "main") { if (!a.s) return; ws.serializeAttachment({ ...a, main: !!q.on }); return this.diffuse(); }
     if (q.t === "rejoindre") {
       if (!/^[a-z0-9]{12}$/.test(q.sid || "")) return;
       const T = this.tous(); if (T.some((x) => x.ws !== ws && x.a.s === q.sid && x.a.a !== a.a)) return;
       const C = this.dansAppel(T), maisons = new Set(C.filter((x) => x.type === "tel" && x.m !== a.m).map((x) => x.m));
       if (maisons.size >= MAX_MAISONS) return this.dit(ws, { t: "info", m: "L’appel est complet : 4 maisons au maximum pour l’instant." , fin: true });
       for (const x of T) if (x.ws !== ws && x.a.m === a.m && x.a.s) { x.ws.serializeAttachment({ ...x.a, s: "" }); if (x.a.a !== a.a) this.dit(x.ws, { t: "info", m: "L’appel continue sur ton autre appareil.", fin: true }); } // un seul appareil filme par maison
-      ws.serializeAttachment({ ...a, s: q.sid });
-      if (!D.appel) { D.appel = { depuis: Date.now(), par: a.m }; await this.garde(); await this.ctx.storage.setAlarm(Date.now() + 30e3); }
-    } else if (q.t === "quitter") { for (const x of this.dansAppel()) if (x.ws !== ws && a.s) this.dit(x.ws, { t: "parti", sid: a.s }); ws.serializeAttachment({ ...a, s: "" }); } // départ voulu : on retire son image tout de suite
+      ws.serializeAttachment({ ...a, s: q.sid, main: !!q.main });
+      if (!D.appel) { D.appel = { depuis: Date.now(), par: a.m }; this.sonne(a.m, q.pour); await this.garde(); await this.ctx.storage.setAlarm(Date.now() + 30e3); }
+    } else if (q.t === "rappeler") { // refaire sonner ceux qui ne sont pas dans l'appel
+      if (!D.appel || !a.s) return; if (D.appel.sonne && Date.now() - D.appel.sonne.q < 6000) return this.dit(ws, { t: "info", m: "Ça sonne déjà." });
+      this.sonne(a.m, q.pour); await this.garde();
+    } else if (q.t === "push") { const y = D.membres[a.m].app[a.a]; if (q.sub) { const s = valide(q.sub); if (!s) return this.dit(ws, { t: "info", m: "Ce navigateur ne permet pas les notifications." }); y.push = s; } else delete y.push; await this.garde(); }
+    else if (q.t === "essaipush") {
+      const y = D.membres[a.m].app[a.a]; if (!y.push || Date.now() - (y.essai || 0) < 5000) return; y.essai = Date.now();
+      const s = await this.envoiePush(a.m, a.a, { titre: "Visio Family", texte: "Les notifications marchent sur cet appareil.", tag: "essai" }); return this.dit(ws, { t: "info", m: s >= 200 && s < 300 ? "Envoyée : elle arrive dans quelques secondes." : `Échec de l’envoi (${s}). Coupe puis réactive les notifications.` });
+    } else if (q.t === "quitter") { for (const x of this.dansAppel()) if (x.ws !== ws && a.s) this.dit(x.ws, { t: "parti", sid: a.s }); ws.serializeAttachment({ ...a, s: "", main: false }); } // départ voulu : on retire son image tout de suite
     else if (q.t === "lier") {
       const now = Date.now(); this.rates ||= {}; const L = (this.rates[a.a] ||= []); while (L.length && now - L[0] > 600e3) L.shift();
       if (L.length >= 10) return this.dit(ws, { t: "info", m: "Trop d’essais. Attends 10 minutes." });
@@ -197,10 +222,14 @@ export class Famille extends DurableObject {
     } else if (q.t === "delier") {
       const e = Object.hasOwn(D.ecrans, String(q.id)) && D.ecrans[q.id]; if (!e || (e.m !== a.m && !chef)) return;
       delete D.ecrans[q.id]; await this.garde(); this.chasse((x) => x.r === "e" && x.e === q.id, "delie");
-    } else if (q.t === "taille" || q.t === "majecran") { // réglages d'un écran de sa propre maison
+    } else if (["taille", "majecran", "sonecran", "volecran", "coin", "vue"].includes(q.t)) { // réglages d'un écran de sa propre maison
       const e = Object.hasOwn(D.ecrans, String(q.id)) && D.ecrans[q.id]; if (!e || e.m !== a.m) return;
       if (q.t === "majecran") { for (const x of this.tous()) if (x.a.r === "e" && x.a.e === q.id) this.dit(x.ws, { t: "recharge" }); return; }
-      e.z = Math.max(80, Math.min(100, Math.round(+q.z / 2) * 2 || 100)); await this.garde();
+      if (q.t === "sonecran") { for (const i in D.ecrans) if (D.ecrans[i].m === a.m) D.ecrans[i].son = i === q.id && !!q.on; } // un seul endroit joue le son dans une maison
+      else if (q.t === "coin") { e.coin = !!q.on; e.ct = q.ct === "m" ? "m" : "p"; }
+      else if (q.t === "vue") { if (["egal", "petite", "moyenne", "seul"].includes(q.v)) e.vue = q.v; if (q.qui !== undefined) e.qui = Object.hasOwn(D.membres, String(q.qui)) ? q.qui : ""; }
+      else if (q.t === "volecran") { if (!Object.hasOwn(D.membres, String(q.m))) return; (e.vol ||= {})[q.m] = Math.max(0, Math.min(1, +q.n || 0)); }
+      else e.z = Math.max(80, Math.min(100, Math.round(+q.z / 2) * 2 || 100)); await this.garde();
     } else if (!chef) return;
     else if (q.t === "codec") { D.codec = ["auto", "vp8"].includes(q.v) ? q.v : "auto"; await this.garde(); }
     else if (q.t === "creer") {

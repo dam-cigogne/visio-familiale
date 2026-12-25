@@ -1,5 +1,6 @@
 export const $ = (s, r = document) => r.querySelector(s);
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+export const MAIN = `<svg aria-hidden="true" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 12V6.200a1.400 1.400 0 012.800 0V11M9.800 10.500V4.400a1.400 1.400 0 012.800 0v6M12.600 10.500V5.400a1.400 1.400 0 012.800 0V12M15.400 11V8a1.400 1.400 0 012.800 0v6.500c0 4-2.600 6.500-6 6.500-3 0-4.500-1.300-6-4l-2.300-4c-.9-1.700 1.200-2.900 2.300-1.500L7 12.800"/></svg>`;
 export const lis = (k, d) => { try { return JSON.parse(localStorage.getItem("visio-" + k)) ?? d; } catch { return d; } };
 export const garde = (k, v) => { try { localStorage.setItem("visio-" + k, JSON.stringify(v)); } catch {} };
 export const sid = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join("");
