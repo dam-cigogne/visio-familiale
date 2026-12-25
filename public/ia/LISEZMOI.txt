@@ -1,0 +1,3 @@
+moteur.js : TensorFlow.js (Google, licence Apache 2.0), assemblé avec esbuild.
+personnes.json / personnes.bin : modèle MoveNet MultiPose Lightning (Google, licence Apache 2.0), copie du paquet npm @vladmandic/human-models 3.0.4 (licence MIT).
+Tout s'exécute sur le téléphone. Aucune image n'est envoyée.

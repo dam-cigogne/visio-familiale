@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { VERSION } from "../public/version.js";
+import { AMBIANCES } from "../public/ambiance.js";
 import { cles, pousse, valide } from "./push.js";
 
 // Empreinte du lien maître (celui de Damien). Le lien lui-même n'est jamais dans le code.
@@ -142,23 +143,23 @@ export class Famille extends DurableObject {
   dansAppel(T = this.tous()) { // un appareil par maison, plus son écran
     const l = [];
     for (const { ws, a } of T) if (a.s && this.accepte(a)) l.push({ ws, sid: a.s, m: a.m, nom: this.d.membres[a.m].nom || "Sans nom", type: "tel", main: !!a.main });
-    for (const { ws, a } of T) if (a.r === "e" && a.s && this.d.ecrans[a.e]) { const m = this.d.ecrans[a.e].m; if (l.some((x) => x.type === "tel" && x.m === m)) l.push({ ws, sid: a.s, m, nom: this.d.ecrans[a.e].nom, type: "ecran", son: !!this.d.ecrans[a.e].son, coin: this.d.ecrans[a.e].coin !== false }); }
+    for (const { ws, a } of T) if (a.r === "e" && a.s && this.d.ecrans[a.e]) { const m = this.d.ecrans[a.e].m; if (l.some((x) => x.type === "tel" && x.m === m)) l.push({ ws, sid: a.s, m, nom: this.d.ecrans[a.e].nom, type: "ecran", son: !!this.d.ecrans[a.e].son, coin: this.d.ecrans[a.e].coin !== false, ct: this.d.ecrans[a.e].ct || "p" }); }
     return l;
   }
   diffuse(sauf) {
     const T = this.tous().filter((x) => x.ws !== sauf), D = this.d, C = this.dansAppel(T);
     if (D.appel && !C.some((x) => x.type === "tel")) { D.appel = null; this.garde(); }
-    const gens = C.map(({ sid, m, nom, type, son, coin, main }) => ({ sid, m, nom, type, ...(main ? { main } : {}), ...(type === "ecran" ? { son, coin } : {}) })), appel = D.appel ? { depuis: D.appel.depuis, par: D.appel.par, gens, sonne: D.appel.sonne ? { ...D.appel.sonne, age: Date.now() - D.appel.sonne.q } : null } : null;
+    const gens = C.map(({ sid, m, nom, type, son, coin, ct, main }) => ({ sid, m, nom, type, ...(main ? { main } : {}), ...(type === "ecran" ? { son, coin, ct } : {}) })), appel = D.appel ? { depuis: D.appel.depuis, par: D.appel.par, gens, sonne: D.appel.sonne ? { ...D.appel.sonne, age: Date.now() - D.appel.sonne.q } : null } : null;
     const la = new Set(T.filter((x) => this.accepte(x.a)).map((x) => x.a.m)), ecransLa = new Map(T.filter((x) => x.a.r === "e").map((x) => [x.a.e, x.a.ver || ""]));
     const appsLa = new Set(T.filter((x) => x.a.r === "m").map((x) => x.a.a));
     const famille = Object.entries(D.membres).map(([id, M]) => ({ id, nom: M.nom || "Sans nom", la: la.has(id), joignable: Object.values(M.app).some((x) => x.ok && x.push) }));
     for (const { ws, a } of T) {
       if (a.r === "x") continue;
-      if (a.r === "e") { const e = D.ecrans[a.e]; if (e) this.dit(ws, { t: "etat", v: VERSION, ecran: true, z: e.z || 100, son: !!e.son, vol: e.vol || {}, ct: e.ct || "p", vue: e.vue || "egal", qui: e.qui || "", nom: e.nom, m: e.m, maison: D.membres[e.m]?.nom || "", appel, codec: D.codec }); continue; }
+      if (a.r === "e") { const e = D.ecrans[a.e]; if (e) this.dit(ws, { t: "etat", v: VERSION, ecran: true, z: e.z || 100, son: !!e.son, vol: e.vol || {}, ct: e.ct || "p", pos: e.pos || "bd", cote: e.cote || "d", ordre: e.ordre || [], vue: e.vue || "egal", qui: e.qui || "", nom: e.nom, m: e.m, maison: D.membres[e.m]?.nom || "", appel, codec: D.codec, amb: D.membres[e.m]?.amb || "saison" }); continue; }
       const M = D.membres[a.m]; if (!M) continue;
       if (!this.accepte(a)) { this.dit(ws, { t: "etat", v: VERSION, attente: true, nom: M.nom }); continue; }
-      const ecrans = Object.entries(D.ecrans).filter(([, e]) => e.m === a.m).map(([id, e]) => ({ id, nom: e.nom, la: ecransLa.has(id), v: ecransLa.get(id) || "", z: e.z || 100, son: !!e.son, coin: e.coin !== false, ct: e.ct || "p", vue: e.vue || "egal", qui: e.qui || "" }));
-      this.dit(ws, { t: "etat", v: VERSION, moi: a.m, app: a.a, nom: M.nom, chef: !!M.chef, vapid: this.vapid.pub, push: !!M.app[a.a].push, famille, ecrans, appel, codec: D.codec, relais: !!(this.env.TURN_KEY_ID && this.env.TURN_KEY_API_TOKEN),
+      const ecrans = Object.entries(D.ecrans).filter(([, e]) => e.m === a.m).map(([id, e]) => ({ id, nom: e.nom, la: ecransLa.has(id), v: ecransLa.get(id) || "", z: e.z || 100, son: !!e.son, coin: e.coin !== false, ct: e.ct || "p", pos: e.pos || "bd", cote: e.cote || "d", ordre: e.ordre || [], vue: e.vue || "egal", qui: e.qui || "" }));
+      this.dit(ws, { t: "etat", v: VERSION, moi: a.m, app: a.a, nom: M.nom, amb: M.amb || "saison", chef: !!M.chef, vapid: this.vapid.pub, push: !!M.app[a.a].push, famille, ecrans, appel, codec: D.codec, relais: !!(this.env.TURN_KEY_ID && this.env.TURN_KEY_API_TOKEN),
         gestion: M.chef ? Object.entries(D.membres).map(([id, x]) => ({ id, nom: x.nom || "Sans nom", chef: !!x.chef, cle: x.cle, app: Object.entries(x.app).map(([i, y]) => ({ id: i, nom: y.nom, qui: y.qui, ok: y.ok, vu: y.vu, ver: y.ver || "", la: appsLa.has(i) })) })) : undefined });
     }
   }
@@ -221,6 +222,8 @@ export class Famille extends DurableObject {
       if (Object.keys(D.ecrans).length >= 12) return this.dit(ws, { t: "info", m: "Trop d’écrans reliés. Retires-en un." });
       const id = court(), secret = hasard(); D.ecrans[id] = { nom: propre(q.nom, 24) || "Écran", m: a.m, h: await empreinte(secret) };
       x.ws.serializeAttachment({ r: "e", e: id, s: x.a.sid, ver: x.a.ver }); this.dit(x.ws, { t: "lie", id, secret }); await this.garde(); this.dit(ws, { t: "info", m: "Écran relié." });
+    } else if (q.t === "ambiance") { // pour ma maison (téléphones et écran), ou pour toute la famille si c'est Damien
+      if (!AMBIANCES.some((x) => x[0] === q.v)) return; if (q.tous && chef) for (const x of Object.values(D.membres)) x.amb = q.v; else D.membres[a.m].amb = q.v; await this.garde();
     } else if (q.t === "delier") {
       const e = Object.hasOwn(D.ecrans, String(q.id)) && D.ecrans[q.id]; if (!e || (e.m !== a.m && !chef)) return;
       delete D.ecrans[q.id]; await this.garde(); this.chasse((x) => x.r === "e" && x.e === q.id, "delie");
@@ -228,8 +231,8 @@ export class Famille extends DurableObject {
       const e = Object.hasOwn(D.ecrans, String(q.id)) && D.ecrans[q.id]; if (!e || e.m !== a.m) return;
       if (q.t === "majecran") { for (const x of this.tous()) if (x.a.r === "e" && x.a.e === q.id) this.dit(x.ws, { t: "recharge" }); return; }
       if (q.t === "sonecran") { for (const i in D.ecrans) if (D.ecrans[i].m === a.m) D.ecrans[i].son = i === q.id && !!q.on; } // un seul endroit joue le son dans une maison
-      else if (q.t === "coin") { e.coin = !!q.on; e.ct = q.ct === "m" ? "m" : "p"; }
-      else if (q.t === "vue") { if (["egal", "petite", "moyenne", "seul"].includes(q.v)) e.vue = q.v; if (q.qui !== undefined) e.qui = Object.hasOwn(D.membres, String(q.qui)) ? q.qui : ""; }
+      else if (q.t === "coin") { if (q.on !== undefined) { e.coin = !!q.on; e.ct = ["m", "t"].includes(q.ct) ? q.ct : "p"; } if (["bd", "bg", "hd", "hg"].includes(q.pos)) e.pos = q.pos; }
+      else if (q.t === "vue") { if (["egal", "petite", "moyenne", "seul"].includes(q.v)) e.vue = q.v; if (["d", "g", "b"].includes(q.cote)) e.cote = q.cote; if (Array.isArray(q.ordre)) e.ordre = q.ordre.filter((x) => Object.hasOwn(D.membres, String(x))).slice(0, 12); if (q.qui !== undefined) e.qui = Object.hasOwn(D.membres, String(q.qui)) ? q.qui : ""; }
       else if (q.t === "volecran") { if (!Object.hasOwn(D.membres, String(q.m))) return; (e.vol ||= {})[q.m] = Math.max(0, Math.min(1, +q.n || 0)); }
       else e.z = Math.max(80, Math.min(100, Math.round(+q.z / 2) * 2 || 100)); await this.garde();
     } else if (!chef) return;
