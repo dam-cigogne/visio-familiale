@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { VERSION } from "../public/version.js";
 
 // Empreinte du lien maître (celui de Damien). Le lien lui-même n'est jamais dans le code.
 // En cas de perte : mettre ici l'empreinte SHA-256 d'une nouvelle clé, l'ancienne est alors refusée.
@@ -146,15 +147,15 @@ export class Famille extends DurableObject {
     const T = this.tous().filter((x) => x.ws !== sauf), D = this.d, C = this.dansAppel(T);
     if (D.appel && !C.some((x) => x.type === "tel")) { D.appel = null; this.garde(); }
     const gens = C.map(({ sid, m, nom, type }) => ({ sid, m, nom, type })), appel = D.appel ? { depuis: D.appel.depuis, par: D.appel.par, gens } : null;
-    const la = new Set(T.filter((x) => this.accepte(x.a)).map((x) => x.a.m)), ecransLa = new Set(T.filter((x) => x.a.r === "e").map((x) => x.a.e));
+    const la = new Set(T.filter((x) => this.accepte(x.a)).map((x) => x.a.m)), ecransLa = new Map(T.filter((x) => x.a.r === "e").map((x) => [x.a.e, x.a.ver || ""]));
     const famille = Object.entries(D.membres).map(([id, M]) => ({ id, nom: M.nom || "Sans nom", la: la.has(id) }));
     for (const { ws, a } of T) {
       if (a.r === "x") continue;
-      if (a.r === "e") { const e = D.ecrans[a.e]; if (e) this.dit(ws, { t: "etat", ecran: true, nom: e.nom, m: e.m, maison: D.membres[e.m]?.nom || "", appel, codec: D.codec }); continue; }
+      if (a.r === "e") { const e = D.ecrans[a.e]; if (e) this.dit(ws, { t: "etat", v: VERSION, ecran: true, z: e.z || 100, nom: e.nom, m: e.m, maison: D.membres[e.m]?.nom || "", appel, codec: D.codec }); continue; }
       const M = D.membres[a.m]; if (!M) continue;
-      if (!this.accepte(a)) { this.dit(ws, { t: "etat", attente: true, nom: M.nom }); continue; }
-      const ecrans = Object.entries(D.ecrans).filter(([, e]) => e.m === a.m).map(([id, e]) => ({ id, nom: e.nom, la: ecransLa.has(id) }));
-      this.dit(ws, { t: "etat", moi: a.m, app: a.a, nom: M.nom, chef: !!M.chef, famille, ecrans, appel, codec: D.codec, relais: !!(this.env.TURN_KEY_ID && this.env.TURN_KEY_API_TOKEN),
+      if (!this.accepte(a)) { this.dit(ws, { t: "etat", v: VERSION, attente: true, nom: M.nom }); continue; }
+      const ecrans = Object.entries(D.ecrans).filter(([, e]) => e.m === a.m).map(([id, e]) => ({ id, nom: e.nom, la: ecransLa.has(id), v: ecransLa.get(id) || "", z: e.z || 100 }));
+      this.dit(ws, { t: "etat", v: VERSION, moi: a.m, app: a.a, nom: M.nom, chef: !!M.chef, famille, ecrans, appel, codec: D.codec, relais: !!(this.env.TURN_KEY_ID && this.env.TURN_KEY_API_TOKEN),
         gestion: M.chef ? Object.entries(D.membres).map(([id, x]) => ({ id, nom: x.nom || "Sans nom", chef: !!x.chef, cle: x.cle, app: Object.entries(x.app).map(([i, y]) => ({ id: i, nom: y.nom, qui: y.qui, ok: y.ok, vu: y.vu })) })) : undefined });
     }
   }
@@ -192,10 +193,14 @@ export class Famille extends DurableObject {
       if (!x) { L.push(now); return this.dit(ws, { t: "info", m: "Code inconnu. Vérifie les 4 chiffres affichés sur l’écran." }); }
       if (Object.keys(D.ecrans).length >= 12) return this.dit(ws, { t: "info", m: "Trop d’écrans reliés. Retires-en un." });
       const id = court(), secret = hasard(); D.ecrans[id] = { nom: propre(q.nom, 24) || "Écran", m: a.m, h: await empreinte(secret) };
-      x.ws.serializeAttachment({ r: "e", e: id, s: x.a.sid }); this.dit(x.ws, { t: "lie", id, secret }); await this.garde(); this.dit(ws, { t: "info", m: "Écran relié." });
+      x.ws.serializeAttachment({ r: "e", e: id, s: x.a.sid, ver: x.a.ver }); this.dit(x.ws, { t: "lie", id, secret }); await this.garde(); this.dit(ws, { t: "info", m: "Écran relié." });
     } else if (q.t === "delier") {
       const e = Object.hasOwn(D.ecrans, String(q.id)) && D.ecrans[q.id]; if (!e || (e.m !== a.m && !chef)) return;
       delete D.ecrans[q.id]; await this.garde(); this.chasse((x) => x.r === "e" && x.e === q.id, "delie");
+    } else if (q.t === "taille" || q.t === "majecran") { // réglages d'un écran de sa propre maison
+      const e = Object.hasOwn(D.ecrans, String(q.id)) && D.ecrans[q.id]; if (!e || e.m !== a.m) return;
+      if (q.t === "majecran") { for (const x of this.tous()) if (x.a.r === "e" && x.a.e === q.id) this.dit(x.ws, { t: "recharge" }); return; }
+      e.z = Math.max(80, Math.min(100, Math.round(+q.z / 2) * 2 || 100)); await this.garde();
     } else if (!chef) return;
     else if (q.t === "codec") { D.codec = ["auto", "vp8"].includes(q.v) ? q.v : "auto"; await this.garde(); }
     else if (q.t === "creer") {
@@ -214,15 +219,16 @@ export class Famille extends DurableObject {
 
   async presente(ws, a, q) { // un écran arrive : déjà relié, ou à relier avec un code
     if (q.t !== "ecran" || !/^[a-z0-9]{12}$/.test(q.sid || "")) return;
+    const ver = /^[\d.]{3,12}$/.test(q.v || "") ? q.v : "";
     if (q.id) {
       if (await this.ecran(q.id, q.secret)) {
         for (const x of this.tous()) if (x.ws !== ws && x.a.r === "e" && x.a.e === q.id) this.ferme(x.ws, 4000, "remplace");
-        ws.serializeAttachment({ r: "e", e: q.id, s: q.sid }); return this.diffuse();
+        ws.serializeAttachment({ r: "e", e: q.id, s: q.sid, ver }); return this.diffuse();
       }
       return this.dit(ws, { t: "refus", r: "delie" });
     }
     const pris = new Set(this.tous().map((x) => x.a.c)); let c; do c = String(1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000)); while (pris.has(c));
-    ws.serializeAttachment({ r: "x", sid: q.sid, c, f: Date.now() + 600e3 }); this.dit(ws, { t: "code", c, duree: 600 });
+    ws.serializeAttachment({ r: "x", sid: q.sid, ver, c, f: Date.now() + 600e3 }); this.dit(ws, { t: "code", c, duree: 600 });
   }
 
   webSocketClose(ws) { try { ws.serializeAttachment({}); ws.close(1000); } catch {} this.diffuse(ws); }

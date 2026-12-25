@@ -1,6 +1,7 @@
 import { $, esc, lis, garde, sid, poste, Lien } from "./commun.js";
 import { Visio } from "./visio.js";
 import { VERSION, HISTORIQUE } from "./version.js";
+import { Maj } from "./maj.js";
 
 const cle = location.pathname.split("/")[2] || "";
 let S = null, lien = null, enLigne = false, onglet = "son", moi = "", veut = false, ignore = 0, mesureTv = null, bilan = [], occupe = false;
@@ -39,7 +40,7 @@ function recu(m) {
   if (m.t === "info") { info(m.m); if (m.fin) quitte(false); return; }
   if (m.t === "mesure") { mesureTv = { ...m, q: Date.now() }; return; }
   if (m.t !== "etat") return;
-  S = m; if (veut && visio.on && S.appel) visio.accorde(S.appel.gens, S.codec); peint();
+  maj.annonce(m.v); S = m; if (veut && visio.on && S.appel) visio.accorde(S.appel.gens, S.codec); peint();
 }
 
 /* ---- appel ---- */
@@ -98,6 +99,7 @@ function peint() {
   if (S.attente) { page(`<div class="centre">${logo}<h1>Bonjour ${esc(S.nom)}</h1><p>Damien doit accepter cet appareil. Garde cette page ouverte, elle s’ouvrira toute seule.</p><div class="points"><u></u><u></u><u></u></div></div>`); return; }
   const G = S.appel?.gens.filter((g) => g.type === "tel") || [], demandes = (S.gestion || []).flatMap((x) => x.app.filter((y) => !y.ok).map((y) => ({ ...y, vrai: y.qui, m: x.id, qui: x.nom })));
   page(`<header><img src="/icons/logo.webp" alt="Visio Family" width="64" height="64"><h1>Bonjour ${esc(S.nom)}</h1><button class="carre" data-a="reglages" aria-label="Réglages">${ic("regl", 26)}</button></header>
+  ${maj.dispo ? `<div class="demande"><p><b>Nouvelle version ${esc(maj.dispo)} disponible</b></p><div><button data-a="majfaire" class="vert">Mettre à jour</button></div></div>` : ""}
   ${demandes.map((d) => `<div class="demande"><p><b>${esc(d.qui)}</b> veut entrer avec un nouvel appareil : ${esc(d.nom)}${d.vrai && d.vrai !== d.qui ? `. Prénom tapé : ${esc(d.vrai)}` : ""}</p><div><button data-a="accepter" data-id="${d.m}" data-app="${d.id}" class="vert">Accepter</button><button data-a="refuser" data-id="${d.m}" data-app="${d.id}">Refuser</button></div></div>`).join("")}
   <section class="liste"><h2>Ma famille</h2>${S.famille.filter((f) => f.id !== S.moi).map((f, i) => `<div class="qui"><span class="rond c${i % 4}" aria-hidden="true">${esc([...f.nom][0]?.toUpperCase())}</span><div><b>${esc(f.nom)}</b><small>${G.some((g) => g.m === f.id) ? "En appel" : f.la ? "Appli ouverte" : "Appli fermée"}</small></div>${f.la ? '<em aria-hidden="true"></em>' : ""}</div>`).join("") || `<p class="vide">${S.chef ? "Ajoute quelqu’un dans Réglages, onglet Famille." : "Personne d’autre pour l’instant."}</p>`}</section>
   <button class="appeler" data-a="appeler">${ic("cam", 60)}${G.length ? `Rejoindre l’appel<small>${esc(G.map((g) => g.nom).join(", "))}</small>` : "Appeler toute<br>la famille"}</button>`);
@@ -109,7 +111,7 @@ function peint() {
 
 /* ---- réglages ---- */
 const ferme = () => { $("#reglages").hidden = $("#fond").hidden = true; };
-const ONGLETS = [["son", "Son"], ["camera", "Caméra"], ["ecran", "Écran"], ["famille", "Famille"], ["apparence", "Apparence"], ["essai", "Essai"]];
+const ONGLETS = [["son", "Son"], ["camera", "Caméra"], ["ecran", "Écran"], ["famille", "Famille"], ["essai", "Essai"], ["apropos", "À propos"]];
 const inter = (k, t, on, d = "") => `<label class="inter"><span>${t}${d ? `<small>${d}</small>` : ""}</span><input type="checkbox" data-c="${k}" ${on ? "checked" : ""}><i></i></label>`;
 const VUES = {
   son() {
@@ -118,9 +120,9 @@ const VUES = {
       + inter("agc", "Renforcer ma voix quand je suis loin", visio.agc, "Coupé par défaut : une fois allumé, le téléphone peut faire varier le volume de ta voix chez les autres.");
   },
   camera: () => `<div class="deux"><button data-a="face" data-f="user" class="${visio.face === "user" ? "choisi" : ""}">Avant</button><button data-a="face" data-f="environment" class="${visio.face !== "user" ? "choisi" : ""}">Arrière</button></div><button data-a="repare">Relancer la caméra</button><p>Pour filmer avec un autre appareil : ouvre ton lien dessus et rejoins l’appel. Il prend la place de celui-ci.</p>`,
-  ecran: () => `<form id="flier"><label for="code">Code affiché sur l’écran</label><div class="ligne"><input id="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required placeholder="0000"><button class="vert">Relier</button></div></form>${(S.ecrans || []).map((e) => `<div class="qui"><div><b>${esc(e.nom)}</b><small>${e.la ? "Allumé et relié" : "Éteint"}</small></div><button data-a="delier" data-id="${e.id}">Retirer</button></div>`).join("")}<p>Sur le rétroprojecteur, ouvre l’appli Visio Family ou l’adresse <b>${esc(location.host)}/ecran</b>. Le son sort de ce téléphone, l’écran reste muet pour éviter l’écho.</p>${S.chef ? inter("vp8", "Autre format d’image", S.codec === "vp8", "À essayer seulement si l’image du rétro saccade ou reste noire. Raccroche puis rappelle.") : ""}`,
+  ecran: () => `<form id="flier"><label for="code">Code affiché sur l’écran</label><div class="ligne"><input id="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required placeholder="0000"><button class="vert">Relier</button></div></form>${(S.ecrans || []).map((e) => `<div class="qui"><div><b>${esc(e.nom)}</b><small>${e.la ? `Allumé et relié${e.v ? ", version " + esc(e.v) : ""}` : "Éteint"}</small></div><button data-a="delier" data-id="${e.id}">Retirer</button></div>${e.la ? `<div class="taille"><span><b>Taille de l’image</b><small>Réduis si les bords sont coupés</small></span><button data-a="taille" data-id="${e.id}" data-z="${e.z - 2}" aria-label="Réduire" ${e.z <= 80 ? "disabled" : ""}>−</button><output>${e.z} %</output><button data-a="taille" data-id="${e.id}" data-z="${e.z + 2}" aria-label="Agrandir" ${e.z >= 100 ? "disabled" : ""}>+</button></div><button data-a="majecran" data-id="${e.id}">Mettre à jour l’écran</button>` : ""}`).join("")}<p>Sur le rétroprojecteur, ouvre l’appli Visio Family ou l’adresse <b>${esc(location.host)}/ecran</b>. Le son sort de ce téléphone, l’écran reste muet pour éviter l’écho.</p>${S.chef ? inter("vp8", "Autre format d’image", S.codec === "vp8", "À essayer seulement si l’image du rétro saccade ou reste noire. Raccroche puis rappelle.") : ""}`,
   famille: () => (S.chef ? `<form id="fcreer"><label for="nouveau">Ajouter une personne</label><div class="ligne"><input id="nouveau" maxlength="24" autocomplete="off" required placeholder="Prénom"><button class="vert">Ajouter</button></div></form>` + S.gestion.map((x) => `<article><header><b>${esc(x.nom)}</b>${x.chef ? "<small>Toi</small>" : ""}</header>${x.app.map((y) => `<div class="app"><span>${esc(y.nom)}<small>${y.ok ? "Accepté" : "En attente de ton accord"}</small></span>${y.ok ? "" : `<button class="vert" data-a="accepter" data-id="${x.id}" data-app="${y.id}">Accepter</button>`}${y.id === S.app ? "<small>Cet appareil</small>" : `<button data-a="refuser" data-id="${x.id}" data-app="${y.id}">${y.ok ? "Retirer" : "Refuser"}</button>`}</div>`).join("") || "<p>Pas encore entré</p>"}${x.chef ? "" : `<div class="actions"><button class="bleu" data-a="envoyer" data-id="${x.id}">Envoyer son lien</button><button data-a="nouveaulien" data-id="${x.id}">Changer le lien</button><button data-a="supprimer" data-id="${x.id}">Supprimer</button></div>`}</article>`).join("") : `<p>Damien gère les personnes et les liens.</p>` + S.famille.map((f) => `<div class="qui"><div><b>${esc(f.nom)}</b></div></div>`).join("")),
-  apparence: () => `<div class="deux"><button data-a="theme" data-t="clair" class="${document.body.dataset.theme === "clair" ? "choisi" : ""}">Clair</button><button data-a="theme" data-t="soir" class="${document.body.dataset.theme === "soir" ? "choisi" : ""}">Soir</button></div><h3>Version ${VERSION}</h3>${HISTORIQUE.map(([v, d, t]) => `<p><b>${v}</b>, ${d}<br>${esc(t)}</p>`).join("")}`,
+  apropos: () => `<div class="version"><img src="/icons/logo.webp" alt="" width="72" height="72"><div><b>Visio Family ${VERSION}</b><small>${maj.dispo ? `Nouvelle version ${esc(maj.dispo)} disponible` : "Mise à jour automatique"}</small></div></div>${maj.dispo ? `<button class="vert" data-a="majfaire">Mettre à jour</button>` : `<button class="bleu" data-a="majcherche">Rechercher une mise à jour</button>`}<h3>Style</h3><div class="deux"><button data-a="theme" data-t="clair" class="${document.body.dataset.theme === "clair" ? "choisi" : ""}">Clair</button><button data-a="theme" data-t="soir" class="${document.body.dataset.theme === "soir" ? "choisi" : ""}">Soir</button></div><h3>Nouveautés</h3>${HISTORIQUE.map(([v, d, t]) => `<p><b>${v}</b>, ${d}<br>${esc(t)}</p>`).join("")}`,
   essai: () => `<p>Relais pour les réseaux difficiles : <b>${S.relais ? "installé" : "pas encore installé"}</b></p><pre id="chiffres">${esc(texteBilan())}</pre><button class="bleu" data-a="copier">Copier le bilan</button><p>Après l’essai, copie ce bilan et envoie-le à Claude.</p>`,
 };
 function peintReglages() {
@@ -143,6 +145,8 @@ const ACTIONS = {
   async tour() { if (!(await visio.retourne())) info("L’autre caméra ne répond pas."); garde("face", visio.face); }, async face(b) { if (visio.face !== b.dataset.f) { if (visio.on) await ACTIONS.tour(); else { visio.face = b.dataset.f; garde("face", visio.face); } } peintReglages(); }, repare: () => visio.on ? visio.repareCamera(true) : info("À utiliser pendant un appel."),
   ignorer() { ignore = S.appel?.depuis || 0; peint(); }, theme(b) { theme(b.dataset.t); garde("theme", b.dataset.t); peintReglages(); }, copier: () => copie(texteBilan()),
   accepter: (b) => lien.envoie({ t: "accepter", id: b.dataset.id, app: b.dataset.app }), refuser: (b) => lien.envoie({ t: "refuser", id: b.dataset.id, app: b.dataset.app }),
+  async majcherche(b) { b.textContent = "Recherche…"; const x = await maj.cherche(); info(x === "neuve" ? "Nouvelle version trouvée." : x === "ajour" ? "Tu as déjà la dernière version." : "Pas de connexion. Réessaie."); peintReglages(); }, majfaire: () => veut ? info("La mise à jour se fera après l’appel.") : location.reload(),
+  taille: (b) => lien.envoie({ t: "taille", id: b.dataset.id, z: +b.dataset.z }), majecran(b) { lien.envoie({ t: "majecran", id: b.dataset.id }); info("L’écran se recharge."); },
   delier: (b) => sur(b, () => lien.envoie({ t: "delier", id: b.dataset.id })), nouveaulien: (b) => sur(b, () => lien.envoie({ t: "nouveaulien", id: b.dataset.id }), "L’ancien lien s’arrête. Toucher encore pour confirmer"), supprimer: (b) => sur(b, () => lien.envoie({ t: "supprimer", id: b.dataset.id })),
   async envoyer(b) { const x = S.gestion.find((y) => y.id === b.dataset.id), u = `${location.origin}/f/${x.cle}`, t = `Bonjour ${x.nom}, voici ton lien personnel pour nos appels vidéo. Garde-le, c’est toujours le même, et ne le donne à personne.`; if (navigator.share) try { return await navigator.share({ text: t, url: u }); } catch (e) { if (e.name === "AbortError") return; } copie(t + "\n" + u); },
 };
@@ -157,4 +161,6 @@ document.addEventListener("submit", (e) => {
 document.addEventListener("input", (e) => { const m = e.target.dataset?.v; if (!m) return; volumes[m] = e.target.value / 100; garde("volumes", volumes); e.target.parentNode.querySelector("output").textContent = e.target.value + " %"; contexte(); peintAppel(); });
 document.addEventListener("change", async (e) => { const c = e.target.dataset?.c; if (c === "agc") { visio.agc = e.target.checked; garde("agc", visio.agc); if (visio.on) await visio.repareCamera(true); } if (c === "vp8") lien.envoie({ t: "codec", v: e.target.checked ? "vp8" : "auto" }); });
 addEventListener("pagehide", (e) => { if (veut && !e.persisted) lien?.envoie({ t: "quitter" }); });
+const maj = new Maj({ libre: () => !veut && !occupe && $("#sonne").hidden && !/INPUT/.test(document.activeElement?.tagName || "") && $("#reglages").hidden, change: () => { peint(); if (onglet === "apropos" && !$("#reglages").hidden) peintReglages(); } });
+if (lis("vue", "") && lis("vue", "") !== VERSION) setTimeout(() => info(`Visio Family est à jour : version ${VERSION}`), 1200); garde("vue", VERSION);
 entre("");

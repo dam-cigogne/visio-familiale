@@ -1,19 +1,21 @@
 import { $, esc, lis, garde, sid, poste, Lien } from "./commun.js";
 import { Visio, NIVEAUX } from "./visio.js";
 import { VERSION } from "./version.js";
+import { Maj } from "./maj.js";
 let S = null, code = "", grand = lis("tv-grand", false), choix = 0, moi = sid(), infos = lis("tv-infos", false), rel = null;
 const id = () => lis("ecran", null);
 
 const visio = new Visio({ ecran: true, envoie: (o) => lien.envoie(o), change: () => peint(), ice: () => { const e = id(); return poste("/api/ice", { ecran: e?.id, secret: e?.secret }); } });
 const lien = new Lien(() => "/ws?role=ecran", {
-  ouvert() { const e = id(); lien.envoie({ t: "ecran", sid: moi, id: e?.id, secret: e?.secret }); },
+  ouvert() { const e = id(); lien.envoie({ t: "ecran", v: VERSION, sid: moi, id: e?.id, secret: e?.secret }); },
   etat(ok) { clearTimeout(rel); if (ok) $("#coupure").hidden = true; else rel = setTimeout(() => ($("#coupure").hidden = false), 4000); },
   recu(m) {
-    if (m.t === "code") { code = m.c; S = null; clearTimeout(lien.r); lien.r = setTimeout(() => lien.envoie({ t: "ecran", sid: moi }), m.duree * 1000 - 5000); peint(); }
+    if (m.t === "code") { code = m.c; S = null; clearTimeout(lien.r); lien.r = setTimeout(() => lien.envoie({ t: "ecran", v: VERSION, sid: moi }), m.duree * 1000 - 5000); peint(); }
     else if (m.t === "lie") { garde("ecran", { id: m.id, secret: m.secret }); code = ""; clearTimeout(lien.r); }
     else if (m.t === "refus") { if (m.r === "delie") { try { localStorage.removeItem("visio-ecran"); } catch {} visio.arrete(); lien.refait(); } }
     else if (m.t === "sig") visio.recoit(m); else if (m.t === "parti") visio.parti(m.sid);
-    else if (m.t === "etat") { S = m; suis(); }
+    else if (m.t === "recharge") location.reload();
+    else if (m.t === "etat") { S = m; garde("tv-z", m.z); taille(); maj.annonce(m.v); suis(); }
   },
 });
 async function suis() {
@@ -50,7 +52,7 @@ setInterval(async () => {
   const L = await visio.mesures();
   for (const m of L) {
     const p = visio.P.get(m.sid); if (!p || m.etat !== "connected" || m.premiere || m.ips === undefined) continue;
-    const vise = NIVEAUX[p.niveau].i, mal = m.jetees > m.ips * 2 * 0.25 || m.gels > 0 || m.ips < vise * 0.55 || m.decode > 1000 / vise;
+    const vise = NIVEAUX[p.niveau].i, mal = m.jetees > m.ips * 2 * 0.25 || m.gels > 0 || m.ips < vise * 0.55; // le temps de décodage ne compte pas : le Yaber met 48 ms par image mais en affiche bien 25 par seconde, sans perte
     p.mal = mal ? (p.mal || 0) + 1 : Math.max(0, (p.mal || 0) - 0.5); p.bien = mal ? 0 : (p.bien || 0) + 1;
     if (p.mal >= 4 && p.niveau < NIVEAUX.length - 1) { if (Date.now() - (p.monte || 0) < 60000) p.plafond = p.niveau + 1; p.niveau++; p.mal = p.bien = 0; visio.dire(p.id, { niveau: p.niveau }); }
     else if (p.bien >= 45 && p.niveau > (p.plafond || 0)) { p.niveau--; p.bien = 0; p.monte = Date.now(); visio.dire(p.id, { niveau: p.niveau }); }
@@ -68,4 +70,8 @@ addEventListener("keydown", (e) => { // télécommande : OK = disposition, gauch
   e.preventDefault(); peint();
 });
 navigator.wakeLock?.request("screen").catch(() => {});
+/* Tout est proportionnel à la hauteur de l'image, quel que soit l'écran. La taille se règle depuis le téléphone. */
+function taille() { const z = lis("tv-z", 100), u = (Math.min(innerHeight, (innerWidth * 9) / 16) * z) / 10000, m = (100 - z) / 2, R = document.body.style; R.setProperty("--u", u + "px"); R.setProperty("--mh", (innerHeight * m) / 100 + "px"); R.setProperty("--mw", (innerWidth * m) / 100 + "px"); }
+addEventListener("resize", taille); taille();
+const maj = new Maj({ libre: () => !visio.on && !S?.appel, change() {} });
 window.__visio = visio; peint();
