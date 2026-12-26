@@ -85,6 +85,11 @@ export class Famille extends DurableObject {
     if (url.pathname === "/ws") return this.branche(req, url);
     if (req.method !== "POST") return json({ erreur: "refusé" }, 405);
     let b; try { const t = await req.text(); if (t.length > 2000) throw 0; b = JSON.parse(t); } catch { return json({ erreur: "refusé" }, 400); }
+    if (url.pathname === "/api/code") { // code à 6 chiffres tapé sur la page d'accueil : il donne le lien, une seule fois. L'accord de Damien reste obligatoire ensuite.
+      const now = Date.now(), R = this.d.rates?.q > now - 600e3 ? this.d.rates : (this.d.rates = { q: now, n: 0 }); if (R.n >= 10) return json({ erreur: "trop" }, 429);
+      const c = String(b.code || ""), x = /^\d{6}$/.test(c) && this.d.codes && Object.hasOwn(this.d.codes, c) ? this.d.codes[c] : null, M = x && x.f > now ? this.d.membres[x.m] : null;
+      if (!M?.cle) { R.n++; await this.garde(); return json({ erreur: "code" }, 403); } delete this.d.codes[c]; await this.garde(); return json({ cle: M.cle });
+    }
     if (url.pathname === "/api/entrer") {
       const mid = await this.membre(b.cle);
       if (!mid) return json({ erreur: "lien" }, 403);
@@ -246,6 +251,10 @@ export class Famille extends DurableObject {
       else if (q.t === "volecran") { if (!Object.hasOwn(D.membres, String(q.m))) return; (e.vol ||= {})[q.m] = Math.max(0, Math.min(1, +q.n || 0)); }
       else e.z = Math.max(80, Math.min(100, Math.round(+q.z / 2) * 2 || 100)); await this.garde();
     } else if (!chef) return;
+    else if (q.t === "code") { // code valable 10 minutes, pour un appareil où l'on ne peut pas envoyer le lien
+      if (!M?.cle || M.chef) return; const now = Date.now(), C = (D.codes ||= {}); for (const k in C) if (C[k].f < now || C[k].m === q.id) delete C[k];
+      let c; do c = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000)); while (C[c]); C[c] = { m: q.id, f: now + 600e3 }; await this.garde(); return this.dit(ws, { t: "code", id: q.id, c });
+    }
     else if (q.t === "majapp") { // mettre à jour les appareils des autres ; pendant un appel, ils attendent la fin
       let n = 0; for (const x of this.tous()) if (x.ws !== ws && (x.a.r === "m" ? !q.app || x.a.a === q.app : x.a.r === "e" && !q.app)) { this.dit(x.ws, { t: "recharge" }); n++; }
       if (q.app) for (const x of this.tous()) if (x.a.a === q.app && x.a.r === "m") { const v = (D.membres[x.a.m]?.app[q.app]?.ver || "0").split(".").map(Number); // les versions d'avant la 0.2.1 ne savent pas se mettre à jour à distance
