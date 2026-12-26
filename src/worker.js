@@ -227,8 +227,9 @@ export class Famille extends DurableObject {
     } else if (q.t === "delier") {
       const e = Object.hasOwn(D.ecrans, String(q.id)) && D.ecrans[q.id]; if (!e || (e.m !== a.m && !chef)) return;
       delete D.ecrans[q.id]; await this.garde(); this.chasse((x) => x.r === "e" && x.e === q.id, "delie");
-    } else if (["taille", "majecran", "sonecran", "volecran", "coin", "vue"].includes(q.t)) { // réglages d'un écran de sa propre maison
+    } else if (["taille", "majecran", "bip", "sonecran", "volecran", "coin", "vue"].includes(q.t)) { // réglages d'un écran de sa propre maison
       const e = Object.hasOwn(D.ecrans, String(q.id)) && D.ecrans[q.id]; if (!e || e.m !== a.m) return;
+      if (q.t === "bip") { for (const x of this.tous()) if (x.a.r === "e" && x.a.e === q.id) this.dit(x.ws, { t: "bip" }); return; }
       if (q.t === "majecran") { for (const x of this.tous()) if (x.a.r === "e" && x.a.e === q.id) this.dit(x.ws, { t: "recharge" }); return; }
       if (q.t === "sonecran") { for (const i in D.ecrans) if (D.ecrans[i].m === a.m) D.ecrans[i].son = i === q.id && !!q.on; } // un seul endroit joue le son dans une maison
       else if (q.t === "coin") { if (q.on !== undefined) { e.coin = !!q.on; e.ct = ["m", "t"].includes(q.ct) ? q.ct : "p"; } if (["bd", "bg", "hd", "hg"].includes(q.pos)) e.pos = q.pos; }
