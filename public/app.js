@@ -13,7 +13,7 @@ const ICONES = {
   cam: '<rect x="2.500" y="6.500" width="12.500" height="11" rx="2.500"/><path d="M15 11l6-3.500v9L15 13"/>', camno: '<rect x="2.500" y="6.500" width="12.500" height="11" rx="2.500"/><path d="M15 11l6-3.500v9L15 13M3 3l18 18"/>',
   tour: '<path d="M4 12a8 8 0 0113.700-5.600L20 8.500M20 4v4.500h-4.500M20 12a8 8 0 01-13.700 5.600L4 15.500M4 20v-4.500h4.500"/>', regl: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.600"/><circle cx="8" cy="17" r="2.600"/>',
   fin: '<path fill="currentColor" d="M3 15.500c-.8-2 .2-4 2-5 4.500-2.300 9.500-2.300 14 0 1.800 1 2.800 3 2 5l-4.500-.8-.6-2.700c-2.500-.9-5.300-.9-7.800 0l-.6 2.700z"/>',
-  son: '<path d="M4 9.500v5h4l5 4v-13l-5 4zM16.500 9a4.500 4.500 0 010 6M19 6.500a8 8 0 010 11"/>', ecran: '<rect x="3" y="4.500" width="18" height="12" rx="2"/><path d="M8.500 20.500h7M12 16.500v4"/>', famille: '<circle cx="8.500" cy="8" r="3.200"/><circle cx="16.500" cy="9" r="2.500"/><path d="M2.500 19c.5-7 11.500-7 12 0M16 14c3-.6 5 1.500 5.500 5"/>', ambiance: '<rect x="3" y="4.500" width="18" height="15" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 5"/><circle cx="15.500" cy="9" r="1.200"/>', apropos: '<circle cx="12" cy="12" r="8.500"/><path d="M12 11v5M12 8v.1"/>', moins: '<path d="M6 12h12"/>', plus: '<path d="M6 12h12M12 6v12"/>',
+  son: '<path d="M4 9.500v5h4l5 4v-13l-5 4zM16.500 9a4.500 4.500 0 010 6M19 6.500a8 8 0 010 11"/>', ecran: '<rect x="3" y="4.500" width="18" height="12" rx="2"/><path d="M8.500 20.500h7M12 16.500v4"/>', famille: '<circle cx="8.500" cy="8" r="3.200"/><circle cx="16.500" cy="9" r="2.500"/><path d="M2.500 19c.5-7 11.500-7 12 0M16 14c3-.6 5 1.500 5.500 5"/>', ambiance: '<rect x="3" y="4.500" width="18" height="15" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 5"/><circle cx="15.500" cy="9" r="1.200"/>', apropos: '<circle cx="12" cy="12" r="8.500"/><path d="M12 11v5M12 8v.1"/>',  pivot: '<rect x="3.500" y="3" width="8.500" height="14" rx="2"/><path d="M15 12.500h4a2 2 0 012 2V19a2 2 0 01-2 2H9.500M16 4a5 5 0 014 4.500M20 8.500l1.600-1.700M20 8.500l-2-1.300"/>', grand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', croix: '<path d="M6 6l12 12M18 6L6 18"/>', petit: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>', moins: '<path d="M6 12h12"/>', plus: '<path d="M6 12h12M12 6v12"/>',
 };
 const ic = (k, t = 28) => `<svg aria-hidden="true" width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONES[k]}</svg>`;
 const info = (t) => { const e = $("#info"); e.textContent = t; e.classList.add("vu"); clearTimeout(info.t); info.t = setTimeout(() => e.classList.remove("vu"), 6000); };
@@ -61,7 +61,7 @@ async function rejoins(pour) {
   catch (e) { veut = false; info(e?.name === "NotAllowedError" ? "La caméra ou le micro est refusé. Autorise-les dans les réglages du navigateur pour ce site, puis réessaie." : e?.name === "NotFoundError" ? "Aucune caméra ou aucun micro trouvé sur cet appareil." : "La caméra ne répond pas. Ferme l’appli qui l’utilise (WhatsApp, FaceTime…), puis réessaie."); }
   occupe = false; peint(); peintAppel();
 }
-function quitte(dit = true) { veut = main = false; parle = []; if (dit) lien?.envoie({ t: "quitter" }); if (S?.appel) ignore = S.appel.sonne?.q || 0; visio.arrete(); ferme(); peint(); }
+function quitte(dit = true) { veut = main = vuTourne = couche = auto = tourne.vu = false; grand = ""; parle = []; if (dit) lien?.envoie({ t: "quitter" }); if (S?.appel) ignore = S.appel.sonne?.q || 0; visio.arrete(); ferme(); peint(); }
 
 /* volume de chaque personne : il ne bouge que si on touche son curseur */
 const sons = new Map(), tv = () => (S?.ecrans || []).find((e) => e.la && e.son) || null; // l'écran qui doit jouer le son, s'il y en a un
@@ -79,8 +79,25 @@ function volume(p, v) {
   if (s && ac.state === "running") { v.muted = true; s.g.gain.value = n; } else { if (s) contexte(); v.muted = n === 0; try { v.volume = Math.min(1, n); } catch {} }
 }
 const forme = (v) => (v?.videoWidth ? v.videoWidth / v.videoHeight : 0), MIEN = () => (S?.ecrans || []).find((e) => e.la) || null; // mon grand écran, s'il est allumé
+let grand = ""; // la personne affichée en plein écran sur ce téléphone
+let couche = false, auto = false, vuTourne = false;
+/* Téléphone couché : la personne passe toute seule en plein écran, et revient quand on le redresse. */
+function tourne(L) {
+  const tactile = matchMedia("(pointer:coarse)").matches, c = innerWidth > innerHeight, petit = Math.min(innerWidth, innerHeight) < 560;
+  if (c !== couche) { couche = c; if (tactile && petit) { if (c && !grand && L.length === 1) { grand = L[0].id; auto = true; } else if (!c && auto) { grand = ""; auto = false; } } }
+  else if (c && tactile && petit && L.length === 1 && !grand && !tourne.vu) { grand = L[0].id; auto = true; } tourne.vu = c && L.length ? true : c ? tourne.vu : false;
+  const debout = L.filter((p) => { const r = forme($(`#mur [data-id="${p.id}"] video`)); return r && r < 1; }).map((p) => p.g.nom), t = !L.length || !tactile || vuTourne ? "" : !c ? "Tournez tous votre téléphone pour le grand écran" : debout.length && petit ? `${debout.join(" et ")} : tourne${debout.length > 1 ? "z" : ""} ${debout.length > 1 ? "vos téléphones" : "ton téléphone"} aussi` : "";
+  const E = $("#tourne"); E.hidden = !t; if (t) pose(E, ic("pivot", 28) + `<span>${esc(t)}</span>` + ic("croix", 22));
+}
+function pleinEcran() {
+  const e = grand && $(`#mur [data-id="${grand}"]`); if (!e) grand = ""; $("#appel").classList.toggle("plein", !!grand); document.querySelectorAll("#mur .tuile").forEach((x) => x.classList.toggle("vedette", x === e));
+  for (const p of visio.P.values()) { const v = p.id === grand; if (p.g.type === "tel" && p.pc.connectionState === "connected" && !!p.demande !== v && visio.dire(p.id, { plein: v ? 1 : 0 }) !== false) p.demande = v; } // image plus nette tant qu'elle est en grand
+  if (e) { const L = $("#appel").clientWidth, H = $("#appel").clientHeight, r = forme($("video", e)) || 1, k = r / (L / H); e.style.cssText = `left:0;top:0;width:${L}px;height:${H}px`; $("video", e).style.objectFit = Math.min(k, 1 / k) > 0.62 ? "cover" : "contain"; } // remplit l'écran, sauf si cela couperait trop l'image
+  return !!e;
+}
 function dispose() { // place chaque image selon sa forme, sans marge vide
-  const M = $("#mur"); if (!M) return; const T = [...M.querySelectorAll(".tuile:not(.moi)")], m = $(".tuile.moi", M), r = forme($("video", m)) || 0.75; if (m) { const w = Math.min(120, 160 * r); m.style.cssText = T.length ? `width:${w}px;height:${w / r}px` : `aspect-ratio:${r}`; }
+  const M = $("#mur"); if (!M) return; tourne([...visio.P.values()].filter((p) => p.g.type === "tel")); const plein = pleinEcran(), T = [...M.querySelectorAll(".tuile:not(.moi)")], m = $(".tuile.moi", M), r = forme($("video", m)) || 0.75; if (m) { const w = Math.min(120, 160 * r); m.style.cssText = T.length ? `width:${w}px;height:${w / r}px` : `aspect-ratio:${r}`; }
+  if (plein) return; T.forEach((e) => ($("video", e).style.objectFit = ""));
   const c = getComputedStyle(M), x = parseFloat(c.paddingLeft), y = parseFloat(c.paddingTop), P = plan(T.map((e) => ({ id: e.dataset.id, r: forme($("video", e)) })), M.clientWidth - x * 2, M.clientHeight - y - parseFloat(c.paddingBottom), { e: 10 });
   for (const e of T) { const q = P[e.dataset.id]; e.style.cssText = `left:${q.x + x}px;top:${q.y + y}px;width:${q.l}px;height:${q.h}px`; }
 }
@@ -90,13 +107,13 @@ const cale = () => { if ((veut || !$("#reglages").hidden) && !/INPUT/.test(docum
 for (const n of ["orientationchange", "resize", "focusout"]) addEventListener(n, recale); visualViewport?.addEventListener("resize", recale);
 function tuile(id, nom, flux, etat, moiMeme) {
   const M = $("#mur"); let e = M.querySelector(`[data-id="${id}"]`);
-  if (!e) { e = document.createElement("div"); e.className = "tuile" + (moiMeme ? " moi" : ""); e.dataset.id = id; e.innerHTML = `<video playsinline autoplay></video><b></b><i></i><s>${MAIN}</s>`; const w = $("video", e); if (moiMeme) w.muted = true; M.append(e); w.onresize = w.onloadedmetadata = () => dispose(); }
+  if (!e) { e = document.createElement("div"); e.className = "tuile" + (moiMeme ? " moi" : ""); e.dataset.id = id; e.innerHTML = `<video playsinline autoplay></video><b></b><i></i><s>${MAIN}</s>`; const w = $("video", e); if (moiMeme) w.muted = true; else { e.dataset.a = "plein"; e.setAttribute("role", "button"); e.tabIndex = 0; e.insertAdjacentHTML("beforeend", `<u>${ic("grand", 26)}</u>`); } M.append(e); w.onresize = w.onloadedmetadata = () => dispose(); }
   const v = $("video", e); if (v.srcObject !== flux) v.srcObject = flux; if (flux && v.paused) v.play().catch(() => { M.dataset.touche = "1"; });
-  $("b", e).textContent = nom; $("i", e).textContent = etat; return e;
+  if (!moiMeme) e.setAttribute("aria-label", nom + " en plein écran"); $("b", e).textContent = nom; $("i", e).textContent = etat; return e;
 }
 function peintAppel() {
   const A = $("#appel"); A.hidden = !veut; document.body.classList.toggle("enappel", veut); if (!veut) { A.innerHTML = ""; return; }
-  if (!$("#mur", A)) A.innerHTML = `<div id="mur"><div id="salon">${logo}<h2>Salle d’attente</h2><p></p><button class="vert" data-a="rappeler">Rappeler</button></div></div><p id="mot"></p><nav id="barre"><button data-a="mic"></button><button data-a="cam"></button><button data-a="tour">${ic("tour")}<span>Retourner</span></button><button data-a="reglages">${ic("regl")}<span>Réglages</span></button><button data-a="main"></button><button id="ranger" data-a="ranger" hidden>${ic("ecran")}<span>Écran</span></button><button data-a="fin" class="rouge">${ic("fin", 34)}<span>Raccrocher</span></button></nav>`;
+  if (!$("#mur", A)) A.innerHTML = `<button id="tourne" data-a="tourneok" hidden></button><div id="mur"><div id="salon">${logo}<h2>Salle d’attente</h2><p></p><button class="vert" data-a="rappeler">Rappeler</button></div></div><p id="mot"></p><div id="enplein"><button data-a="reduire" id="reduire">${ic("petit", 28)}Réduire</button><button data-a="fin" class="rouge" aria-label="Raccrocher">${ic("fin", 34)}</button></div><nav id="barre"><button data-a="mic"></button><button data-a="cam"></button><button data-a="tour">${ic("tour")}<span>Retourner</span></button><button data-a="reglages">${ic("regl")}<span>Réglages</span></button><button data-a="main"></button><button id="ranger" data-a="ranger" hidden>${ic("ecran")}<span>Écran</span></button><button data-a="fin" class="rouge">${ic("fin", 34)}<span>Raccrocher</span></button></nav>`;
   const L = [...visio.P.values()].filter((p) => p.g.type === "tel"), ecran = [...visio.gens].some((g) => g.type === "ecran" && g.m === visio.m);
   const m = tuile("moi", "Moi", visio.flux, [!visio.mic && "Micro coupé", !visio.cam && "Caméra coupée"].filter(Boolean).join(", "), true); m.classList.toggle("miroir", visio.face === "user");
   for (const p of L) { const e = tuile(p.id, p.g.nom, p.flux, visio.etat(p)); e.dataset.c = p.g.c || 0; e.classList.toggle("pause", !!p.pause); volume(p, $("video", e)); e.classList.toggle("parle", parle.includes(p.id)); e.classList.toggle("main", !!visio.gens.find((g) => g.sid === p.id)?.main); }
@@ -121,13 +138,13 @@ function peint() {
   if (!S) return;
   if (S.attente) { page(`<div class="centre">${logo}<h1>Bonjour ${esc(S.nom)}</h1><p>Damien doit accepter cet appareil. Garde cette page ouverte, elle s’ouvrira toute seule.</p><div class="points"><u></u><u></u><u></u></div></div>`); return; }
   const G = S.appel?.gens.filter((g) => g.type === "tel") || [], demandes = (S.gestion || []).flatMap((x) => x.app.filter((y) => !y.ok).map((y) => ({ ...y, vrai: y.qui, m: x.id, qui: x.nom })));
-  page(`<header class="heros"><img src="/icons/logo.webp" alt="Visio Family" width="76" height="76"><h1>Bonjour ${esc(S.nom)}</h1><button class="carre" data-a="reglages" aria-label="Réglages">${ic("regl", 26)}</button></header>
+  page(`<header class="heros"><img src="/icons/logo.webp" alt="Visio Family" width="76" height="76"><h1><small>Bonjour</small>${esc(S.nom)}</h1><button class="carre" data-a="reglages" aria-label="Réglages">${ic("regl", 26)}</button></header>
   ${maj.dispo ? `<div class="demande"><p><b>Nouvelle version ${esc(maj.dispo)} disponible</b></p><div><button data-a="majfaire" class="vert">Mettre à jour</button></div></div>` : ""}
   ${carteNotif(false)}
   ${demandes.map((d) => `<div class="demande"><p><b>${esc(d.qui)}</b> veut entrer avec un nouvel appareil : ${esc(d.nom)}${d.vrai && d.vrai !== d.qui ? `. Prénom tapé : ${esc(d.vrai)}` : ""}</p><div><button data-a="accepter" data-id="${d.m}" data-app="${d.id}" class="vert">Accepter</button><button data-a="refuser" data-id="${d.m}" data-app="${d.id}">Refuser</button></div></div>`).join("")}
-  <section class="liste"><h2>Ma famille</h2>${S.famille.filter((f) => f.id !== S.moi).map((f) => `<div class="qui"><span class="rond" data-c="${f.c || 0}" aria-hidden="true">${esc([...f.nom][0]?.toUpperCase())}</span><div><b>${esc(f.nom)}</b><small>${G.some((g) => g.m === f.id) ? "En appel" : f.la ? "Appli ouverte" : f.joignable ? "Joignable par notification" : "Appli fermée"}</small></div>${G.length ? "" : `<button class="video" data-a="appeler" data-id="${f.id}" aria-label="Appeler ${esc(f.nom)}">${ic("cam", 30)}</button>`}</div>`).join("") || `<p class="vide">${S.chef ? "Ajoute quelqu’un dans Réglages, onglet Famille." : "Personne d’autre pour l’instant."}</p>`}</section>
-  <button class="ver" data-a="apropos"><span><b>Version ${VERSION}</b><small>${maj.dispo ? `Version ${esc(maj.dispo)} disponible` : "À jour. Voir les nouveautés"}</small></span><u>Mises à jour</u></button>
-  <button class="appeler" data-a="appeler">${ic("cam", 60)}${G.length ? `Rejoindre l’appel<small>${esc(G.map((g) => g.nom).join(", "))}</small>` : "Appeler toute<br>la famille"}</button>`);
+  <section class="liste proches"><h2>Ma famille</h2>${S.famille.filter((f) => f.id !== S.moi).map((f) => `<div class="qui"><span class="rond" data-c="${f.c || 0}" aria-hidden="true">${esc([...f.nom][0]?.toUpperCase())}</span><div><b>${esc(f.nom)}</b><small class="${G.some((g) => g.m === f.id) || f.la ? "la" : ""}">${G.some((g) => g.m === f.id) ? "En appel" : f.la ? "En ligne" : f.joignable ? "Joignable" : "Hors ligne"}</small></div>${G.length ? "" : `<button class="video" data-a="appeler" data-id="${f.id}" aria-label="Appeler ${esc(f.nom)}">${ic("cam", 30)}</button>`}</div>`).join("") || `<p class="vide">${S.chef ? "Ajoute quelqu’un dans Réglages, onglet Famille." : "Personne d’autre pour l’instant."}</p>`}</section>
+  <button class="ver" data-a="apropos">Version ${VERSION}${maj.dispo ? `, la ${esc(maj.dispo)} est disponible` : ", à jour"}</button>
+  <button class="appeler" data-a="appeler">${ic("cam", 34)}<span>${G.length ? `Rejoindre l’appel<small>${esc(G.map((g) => g.nom).join(", "))}</small>` : "Appeler toute la famille"}</span></button>`);
   const n = $("#sonne"), so = S.appel?.sonne, sonne = so && !veut && !occupe && so.par !== S.moi && (!so.m || so.m === S.moi) && ignore !== so.q && Date.now() - S.recu + so.age < 60000 && !G.some((g) => g.m === S.moi);
   if (sonne && n.hidden) { n.innerHTML = `${logo}<h1>${esc(S.famille.find((f) => f.id === so.par)?.nom || "La famille")} appelle</h1><button class="vert" data-a="appeler">${ic("cam", 48)}Répondre</button><button data-a="ignorer">Pas maintenant</button>`; n.hidden = false; sonnerie(true); clearTimeout(peint.t); peint.t = setTimeout(() => peint(), 61000 - so.age); }
   if (!sonne && !n.hidden) { n.hidden = true; sonnerie(false); }
@@ -215,13 +232,13 @@ function peintReglages() {
 }
 function texteBilan() {
   const l = [`Visio Family ${VERSION}, ${appareil()}, ${new Date().toLocaleString("fr-FR")}`, `Écran gardé allumé : ${visio.verrouOk ? "oui" : visio.on ? "non pris en charge" : "à voir en appel"}`];
-  if (tv() && visio.compte) l.push(`Son sur l’écran, éviter l’écho ${lis("antiecho", true) ? "allumé" : "coupé"}, mon micro ouvert ${Math.round((100 * (visio.ouvert || 0)) / visio.compte)} % du temps${visio.mic ? "" : ", MICRO COUPÉ"}`); if (repeches) l.push(`Appuis rattrapés : ${repeches}`); if (!bilan.length) l.push("Lance un appel pour voir les mesures."); if (visio.on) l.push(`Cadrage : ${visio.cadre}${visio.cadre === "auto" ? ", " + motSuivi() + (visio.cadreur.pourquoi ? ` (${visio.cadreur.pourquoi})` : "") : ""}`);
+  if (tv() && visio.compte) l.push(`Son sur l’écran, éviter l’écho ${lis("antiecho", true) ? "allumé" : "coupé"}, mon micro ouvert ${Math.round((100 * (visio.ouvert || 0)) / visio.compte)} % du temps${visio.mic ? "" : ", MICRO COUPÉ"}`); if (repeches) l.push(`Appuis rattrapés : ${repeches}`); if (!bilan.length) { const d = lis("bilan", ""); l.push(d ? "\nDernier appel :\n" + d : "Lance un appel pour voir les mesures."); } if (visio.on) l.push(`Cadrage : ${visio.cadre}${visio.cadre === "auto" ? ", " + motSuivi() + (visio.cadreur.pourquoi ? ` (${visio.cadreur.pourquoi})` : "") : ""}`);
   for (const m of bilan) l.push(`${m.type === "ecran" ? (visio.P.get(m.sid)?.g.m === S?.moi ? "Vers mon écran" : "Vers l’écran de l’autre maison") : m.nom} : ${m.etat}, délai ${m.delai ?? "?"} ms, ${m.relais ? "par le relais" : "liaison directe"}`, m.l ? `  reçu ${m.l}x${m.h}, ${m.ips} images/s, ${m.kbps} kb/s, perte ${m.perte} %, ${m.codec}, retard image ${m.retard ?? "?"} ms, son ${m.retardSon ?? "?"} ms${m.audio === undefined || surTv(m.sid) ? "" : m.voix ? ", son reçu" : m.audio ? ", son reçu mais silencieux" : ", AUCUN SON REÇU"}` : "", m.el ? `  envoyé ${m.el}x${m.eh}, ${m.eips} images/s, ${m.ekbps} kb/s, ${m.ecodec}${m.frein && m.frein !== "none" ? ", limité par " + (m.frein === "cpu" ? "le téléphone" : "le réseau") : ""}` : "");
   if (mesureTv && Date.now() - mesureTv.q < 15000) { l.push(`Écran « ${mesureTv.ecran} » (${mesureTv.info})`); for (const m of mesureTv.l) l.push(`  ${m.nom} : ${m.etat}${m.noir ? `, RIEN À L’ÉCRAN (${m.kbps || 0} kb/s reçus, ${m.decodees || 0} images décodées)` : ""}, ${m.l || 0}x${m.h || 0}, ${m.ips ?? 0} images/s, ${m.jetees ?? 0} perdues, ${tv() && visio.P.has(m.sid) ? `son ${m.sort ? (m.voix ? "joué, avec du bruit dedans" : "joué, mais silencieux") : m.bloque ? "BLOQUÉ par l’écran" : m.audio ? "reçu mais pas joué" : "PAS REÇU"}, ` : ""}décodage ${m.decode ?? "?"} ms, ${m.codec || "?"}, qualité ${m.niveau || 1} sur 4, retard image ${m.retard ?? "?"} ms, son ${m.retardSon ?? "?"} ms`); }
   if (visio.refaits) l.push(`Liaisons refaites pour retard : ${visio.refaits}`);
   return l.filter(Boolean).join("\n");
 }
-setInterval(async () => { if (veut && visio.on) { bilan = await visio.mesures(); } if ($("#suivi")) $("#suivi").textContent = motSuivi(); if ($("#chiffres")) $("#chiffres").textContent = texteBilan(); if (veut) peintAppel(); }, 2000);
+setInterval(async () => { if (veut && visio.on) { bilan = await visio.mesures(); if (bilan.some((m) => m.type === "tel" && m.etat === "connected")) garde("bilan", texteBilan()); } if ($("#suivi")) $("#suivi").textContent = motSuivi(); if ($("#chiffres")) $("#chiffres").textContent = texteBilan(); if (veut) peintAppel(); }, 2000);
 
 const copie = async (t) => { try { await navigator.clipboard.writeText(t); info("Copié."); } catch { prompt("Copie ce texte :", t); } };
 const ACTIONS = {
@@ -229,6 +246,7 @@ const ACTIONS = {
   apropos() { onglet = "apropos"; ACTIONS.reglages(); }, vu() { $("#neuf")?.remove(); }, majapp(b) { dit({ t: "majapp", app: b.dataset.app || "" }); },
   notif: () => notifs(true), notifnon() { dit({ t: "push" }); navigator.serviceWorker.ready.then((r) => r.pushManager.getSubscription()).then((s) => s?.unsubscribe()).catch(() => {}); }, essaipush: () => dit({ t: "essaipush" }), plustard() { garde("plustard", Date.now()); peint(); },
   async objectif(b) { if (await visio.retourne(b.dataset.id)) garde("face", visio.face); else info("Cet objectif ne répond pas."); peintReglages(); }, fin: () => quitte(), ferme, reglages() { ferme.vers = document.activeElement; $("#reglages").hidden = $("#fond").hidden = false; peintReglages(); $("#reglages h2").focus({ preventScroll: true }); }, onglet(b) { onglet = b.dataset.o; peintReglages(); if (onglet === "camera" && visio.on) visio.objectifs().then((l) => { objs = l; if (onglet === "camera") peintReglages(); }); $("#reglages .corps").scrollTop = 0; },
+  plein(b) { grand = grand ? "" : b.dataset.id; auto = false; dispose(); }, reduire() { grand = ""; auto = false; dispose(); }, tourneok() { vuTourne = true; dispose(); },
   main() { main = !main; dit({ t: "main", on: main }); peintAppel(); },
   mic() { visio.mic = !visio.mic; visio.applique(); peintAppel(); }, cam() { visio.cam = !visio.cam; visio.applique(); peintAppel(); },
   async tour() { if (!(await visio.retourne())) info("L’autre caméra ne répond pas."); garde("face", visio.face); }, async face(b) { if (visio.face !== b.dataset.f) { if (visio.on) await ACTIONS.tour(); else { visio.face = b.dataset.f; garde("face", visio.face); } } peintReglages(); }, repare: () => visio.on ? visio.repareCamera(true) : info("À utiliser pendant un appel."),
@@ -254,7 +272,7 @@ let muetJusque = 0, repeches = 0;
 document.addEventListener("click", (e) => { clearTimeout(rattrape); rattrape = 0; if (e.isTrusted && Date.now() < muetJusque) { e.preventDefault(); e.stopPropagation(); } }, true);
 document.addEventListener("click", (e) => { contexte(); if (e.target.id === "fond") return ferme(); const b = e.target.closest("[data-a]"); if (b) ACTIONS[b.dataset.a]?.(b); if ($("#mur")?.dataset.touche) { delete $("#mur").dataset.touche; $("#mur").querySelectorAll("video").forEach((v) => v.play().catch(() => {})); } });
 document.addEventListener("touchstart", () => {}, { passive: true }); // sans cela, l'iPhone ne montre pas qu'un bouton est enfoncé
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#reglages").hidden) ferme(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") !$("#reglages").hidden ? ferme() : grand && ACTIONS.reduire(); if (e.key === "Enter" && e.target.matches?.(".tuile[data-a]")) ACTIONS.plein(e.target); });
 document.addEventListener("submit", (e) => {
   e.preventDefault(); const f = e.target.id;
   if (f === "fprenom") { const n = $("#prenom").value.trim(); if (n) entre(n); }

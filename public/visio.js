@@ -155,6 +155,7 @@ export class Visio {
     const pc = p.pc;
     if (d.ferme) { if (!p.chef) this.ferme(de); return; }
     if (d.refais) { if (p.chef) this.ouvre(p.g); return; }
+    if ("plein" in d) { p.plein = !!d.plein; this.debit(p); return; }
     if ("pause" in d) { p.pause = !!d.pause; this.change(); return; }
     if (d.simple) { if (p.chef && !this.simples.has(de)) { this.simples.add(de); this.ouvre(p.g); } return; }
     if (d.re) { if (p.chef) await this.offre(p, true); return; }
@@ -173,7 +174,7 @@ export class Visio {
   async debit(p) { // règle la qualité envoyée à cet appareil
     const e = p.pc.getSenders().find((x) => p.genre.get(x) === "video"), t = e?.track; if (!t || p.pc.connectionState !== "connected") return;
     const vignette = p.g.type === "tel" && this.gens.some((g) => g.type === "ecran" && g.m === p.g.m); // sa maison a un écran : le téléphone n'a besoin que d'une petite image
-    const maisons = new Set(this.gens.map((g) => g.m)).size, n = p.g.m === this.m ? (p.g.ct === "t" ? { ...COIN, h: 540, d: 1100e3, i: 24 } : COIN) : vignette ? VIGNETTE : NIVEAUX[Math.max(p.niveau, maisons > 2 ? 1 : 0)];
+    const maisons = new Set(this.gens.map((g) => g.m)).size, n = p.g.m === this.m ? (p.g.ct === "t" ? { ...COIN, h: 540, d: 1100e3, i: 24 } : COIN) : vignette && !p.plein ? VIGNETTE : NIVEAUX[Math.max(p.niveau, maisons > 2 ? 1 : 0)];
     const s = t.getSettings(), petit = Math.min(s.width || 1280, s.height || 720), ech = Math.max(1, petit / n.h), cle = [n.h, n.i, ech.toFixed(2)].join();
     if (p.regle === cle) return; p.regle = cle;
     try { const q = e.getParameters(); if (!q.encodings?.length) { p.regle = ""; return; } Object.assign(q.encodings[0], { maxBitrate: n.d, maxFramerate: n.i, scaleResolutionDownBy: ech }); await e.setParameters(q); } catch { p.regle = ""; }
