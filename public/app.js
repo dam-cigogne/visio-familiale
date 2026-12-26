@@ -4,6 +4,8 @@ import { VERSION, HISTORIQUE } from "./version.js";
 import { plan, range } from "./plan.js";
 import { AMBIANCES, ambiance } from "./ambiance.js";
 import { Maj, neuve } from "./maj.js";
+import { REACTIONS, ACCESSOIRES, vole, compte } from "./fete.js";
+import { SONNERIES, TONALITES, joue } from "./sonne.js";
 
 const cle = location.pathname.split("/")[2] || "";
 let S = null, lien = null, enLigne = false, onglet = "son", moi = "", veut = false, ignore = 0, mesureTv = null, bilan = [], occupe = false;
@@ -13,7 +15,7 @@ const ICONES = {
   cam: '<rect x="2.500" y="6.500" width="12.500" height="11" rx="2.500"/><path d="M15 11l6-3.500v9L15 13"/>', camno: '<rect x="2.500" y="6.500" width="12.500" height="11" rx="2.500"/><path d="M15 11l6-3.500v9L15 13M3 3l18 18"/>',
   tour: '<path d="M4 12a8 8 0 0113.700-5.600L20 8.500M20 4v4.500h-4.500M20 12a8 8 0 01-13.700 5.600L4 15.500M4 20v-4.500h4.500"/>', regl: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.600"/><circle cx="8" cy="17" r="2.600"/>',
   fin: '<path fill="currentColor" d="M3 15.500c-.8-2 .2-4 2-5 4.500-2.300 9.500-2.300 14 0 1.800 1 2.800 3 2 5l-4.500-.8-.6-2.700c-2.500-.9-5.300-.9-7.800 0l-.6 2.700z"/>',
-  son: '<path d="M4 9.500v5h4l5 4v-13l-5 4zM16.500 9a4.500 4.500 0 010 6M19 6.500a8 8 0 010 11"/>', ecran: '<rect x="3" y="4.500" width="18" height="12" rx="2"/><path d="M8.500 20.500h7M12 16.500v4"/>', famille: '<circle cx="8.500" cy="8" r="3.200"/><circle cx="16.500" cy="9" r="2.500"/><path d="M2.500 19c.5-7 11.500-7 12 0M16 14c3-.6 5 1.500 5.500 5"/>', ambiance: '<rect x="3" y="4.500" width="18" height="15" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 5"/><circle cx="15.500" cy="9" r="1.200"/>', apropos: '<circle cx="12" cy="12" r="8.500"/><path d="M12 11v5M12 8v.1"/>',  pivot: '<rect x="3.500" y="3" width="8.500" height="14" rx="2"/><path d="M15 12.500h4a2 2 0 012 2V19a2 2 0 01-2 2H9.500M16 4a5 5 0 014 4.500M20 8.500l1.600-1.700M20 8.500l-2-1.300"/>', grand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', croix: '<path d="M6 6l12 12M18 6L6 18"/>', petit: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>', moins: '<path d="M6 12h12"/>', plus: '<path d="M6 12h12M12 6v12"/>',
+  son: '<path d="M4 9.500v5h4l5 4v-13l-5 4zM16.500 9a4.500 4.500 0 010 6M19 6.500a8 8 0 010 11"/>', ecran: '<rect x="3" y="4.500" width="18" height="12" rx="2"/><path d="M8.500 20.500h7M12 16.500v4"/>', famille: '<circle cx="8.500" cy="8" r="3.200"/><circle cx="16.500" cy="9" r="2.500"/><path d="M2.500 19c.5-7 11.500-7 12 0M16 14c3-.6 5 1.500 5.500 5"/>', ambiance: '<rect x="3" y="4.500" width="18" height="15" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 5"/><circle cx="15.500" cy="9" r="1.200"/>', apropos: '<circle cx="12" cy="12" r="8.500"/><path d="M12 11v5M12 8v.1"/>',  pivot: '<rect x="3.500" y="3" width="8.500" height="14" rx="2"/><path d="M15 12.500h4a2 2 0 012 2V19a2 2 0 01-2 2H9.500M16 4a5 5 0 014 4.500M20 8.500l1.600-1.700M20 8.500l-2-1.300"/>', rire: '<circle cx="12" cy="12" r="8.800"/><path d="M8 14c1.500 3 6.500 3 8 0M9 9.500v.1M15 9.500v.1"/>', photo: '<rect x="3" y="6.500" width="18" height="13" rx="2.500"/><path d="M8.500 6.500L10 4h4l1.500 2.500"/><circle cx="12" cy="13" r="3.600"/>', grand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', croix: '<path d="M6 6l12 12M18 6L6 18"/>', petit: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>', moins: '<path d="M6 12h12"/>', plus: '<path d="M6 12h12M12 6v12"/>',
 };
 const ic = (k, t = 28) => `<svg aria-hidden="true" width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONES[k]}</svg>`;
 const info = (t) => { const e = $("#info"); e.textContent = t; e.classList.add("vu"); clearTimeout(info.t); info.t = setTimeout(() => e.classList.remove("vu"), 6000); };
@@ -46,6 +48,7 @@ function recu(m) {
   if (m.t === "refus") return refuse(m.r);
   if (m.t === "sig") return visio.recoit(m);
   if (m.t === "recharge") return maj.force();
+  if (m.t === "reaction") return vole(m.k, m.nom); if (m.t === "photo") return photo(m); if (m.t === "deguise") return onMeDeguise(m);
   if (m.t === "parti") return visio.parti(m.sid);
   if (m.t === "info") { info(m.m); if (m.fin) quitte(false); return; }
   if (m.t === "mesure") { suisSon(m); visio.traine = Math.min(1500, Math.max(0, ...(m.l || []).map((x) => x.retardSon || 0))); const f = JSON.stringify((m.l || []).map((x) => [x.sid, x.l, x.h])), neuf = f !== mesureTv?.f; mesureTv = { ...m, q: Date.now(), f }; if (neuf && onglet === "ecran" && !$("#reglages").hidden) peintReglages(); return; }
@@ -61,7 +64,7 @@ async function rejoins(pour) {
   catch (e) { veut = false; info(e?.name === "NotAllowedError" ? "La caméra ou le micro est refusé. Autorise-les dans les réglages du navigateur pour ce site, puis réessaie." : e?.name === "NotFoundError" ? "Aucune caméra ou aucun micro trouvé sur cet appareil." : "La caméra ne répond pas. Ferme l’appli qui l’utilise (WhatsApp, FaceTime…), puis réessaie."); }
   occupe = false; peint(); peintAppel();
 }
-function quitte(dit = true) { veut = main = vuTourne = couche = auto = tourne.vu = false; grand = ""; parle = []; if (dit) lien?.envoie({ t: "quitter" }); if (S?.appel) ignore = S.appel.sonne?.q || 0; visio.arrete(); ferme(); peint(); }
+function quitte(dit = true) { veut = main = vuTourne = couche = auto = tourne.vu = false; grand = ""; parle = []; if (dit) lien?.envoie({ t: "quitter" }); if (S?.appel) ignore = S.appel.sonne?.q || 0; visio.arrete(); visio.cadreur.habit(""); fermeJeu(); ferme(); peint(); }
 
 /* volume de chaque personne : il ne bouge que si on touche son curseur */
 const sons = new Map(), tv = () => (S?.ecrans || []).find((e) => e.la && e.son) || null; // l'écran qui doit jouer le son, s'il y en a un
@@ -79,7 +82,7 @@ function volume(p, v) {
   if (s && ac.state === "running") { v.muted = true; s.g.gain.value = n; } else { if (s) contexte(); v.muted = n === 0; try { v.volume = Math.min(1, n); } catch {} }
 }
 const forme = (v) => (v?.videoWidth ? v.videoWidth / v.videoHeight : 0), MIEN = () => (S?.ecrans || []).find((e) => e.la) || null; // mon grand écran, s'il est allumé
-let grand = ""; // la personne affichée en plein écran sur ce téléphone
+let photoEn = 0, grand = ""; // la personne affichée en plein écran sur ce téléphone
 let couche = false, auto = false, vuTourne = false;
 /* Téléphone couché : la personne passe toute seule en plein écran, et revient quand on le redresse. */
 function tourne(L) {
@@ -91,7 +94,7 @@ function tourne(L) {
 }
 function pleinEcran() {
   const e = grand && $(`#mur [data-id="${grand}"]`); if (!e) grand = ""; $("#appel").classList.toggle("plein", !!grand); document.querySelectorAll("#mur .tuile").forEach((x) => x.classList.toggle("vedette", x === e));
-  for (const p of visio.P.values()) { const v = p.id === grand; if (p.g.type === "tel" && p.pc.connectionState === "connected" && !!p.demande !== v && visio.dire(p.id, { plein: v ? 1 : 0 }) !== false) p.demande = v; } // image plus nette tant qu'elle est en grand
+  for (const p of visio.P.values()) { const v = p.id === grand || !!photoEn; if (p.g.type === "tel" && p.pc.connectionState === "connected" && !!p.demande !== v && visio.dire(p.id, { plein: v ? 1 : 0 }) !== false) p.demande = v; } // image plus nette tant qu'elle est en grand
   if (e) { const L = $("#appel").clientWidth, H = $("#appel").clientHeight, r = forme($("video", e)) || 1, k = r / (L / H); e.style.cssText = `left:0;top:0;width:${L}px;height:${H}px`; $("video", e).style.objectFit = Math.min(k, 1 / k) > 0.62 ? "cover" : "contain"; } // remplit l'écran, sauf si cela couperait trop l'image
   return !!e;
 }
@@ -107,31 +110,66 @@ const cale = () => { if ((veut || !$("#reglages").hidden) && !/INPUT/.test(docum
 for (const n of ["orientationchange", "resize", "focusout"]) addEventListener(n, recale); visualViewport?.addEventListener("resize", recale);
 function tuile(id, nom, flux, etat, moiMeme) {
   const M = $("#mur"); let e = M.querySelector(`[data-id="${id}"]`);
-  if (!e) { e = document.createElement("div"); e.className = "tuile" + (moiMeme ? " moi" : ""); e.dataset.id = id; e.innerHTML = `<video playsinline autoplay></video><b></b><i></i><s>${MAIN}</s>`; const w = $("video", e); if (moiMeme) w.muted = true; else { e.dataset.a = "plein"; e.setAttribute("role", "button"); e.tabIndex = 0; e.insertAdjacentHTML("beforeend", `<u>${ic("grand", 26)}</u>`); } M.append(e); w.onresize = w.onloadedmetadata = () => dispose(); }
+  if (!e) { e = document.createElement("div"); e.className = "tuile" + (moiMeme ? " moi" : ""); e.dataset.id = id; e.innerHTML = `<video playsinline autoplay></video><b></b><i></i><s>${MAIN}</s>`; const w = $("video", e); if (moiMeme) { w.muted = true; e.dataset.a = "nu"; e.insertAdjacentHTML("beforeend", "<em>Enlever</em>"); } else { e.dataset.a = "plein"; e.setAttribute("role", "button"); e.tabIndex = 0; e.insertAdjacentHTML("beforeend", `<u>${ic("grand", 26)}</u>`); } M.append(e); w.onresize = w.onloadedmetadata = () => dispose(); }
   const v = $("video", e); if (v.srcObject !== flux) v.srcObject = flux; if (flux && v.paused) v.play().catch(() => { M.dataset.touche = "1"; });
   if (!moiMeme) e.setAttribute("aria-label", nom + " en plein écran"); $("b", e).textContent = nom; $("i", e).textContent = etat; return e;
 }
 function peintAppel() {
-  const A = $("#appel"); A.hidden = !veut; document.body.classList.toggle("enappel", veut); if (!veut) { A.innerHTML = ""; return; }
-  if (!$("#mur", A)) A.innerHTML = `<button id="tourne" data-a="tourneok" hidden></button><div id="mur"><div id="salon">${logo}<h2>Salle d’attente</h2><p></p><button class="vert" data-a="rappeler">Rappeler</button></div></div><p id="mot"></p><div id="enplein"><button data-a="reduire" id="reduire">${ic("petit", 28)}Réduire</button><button data-a="fin" class="rouge" aria-label="Raccrocher">${ic("fin", 34)}</button></div><nav id="barre"><button data-a="mic"></button><button data-a="cam"></button><button data-a="tour">${ic("tour")}<span>Retourner</span></button><button data-a="reglages">${ic("regl")}<span>Réglages</span></button><button data-a="main"></button><button id="ranger" data-a="ranger" hidden>${ic("ecran")}<span>Écran</span></button><button data-a="fin" class="rouge">${ic("fin", 34)}<span>Raccrocher</span></button></nav>`;
+  const A = $("#appel"); A.hidden = !veut; document.body.classList.toggle("enappel", veut); if (!veut) { A.innerHTML = ""; tonalite(); return; }
+  if (!$("#mur", A)) A.innerHTML = `<button id="tourne" data-a="tourneok" hidden></button><div id="mur"><div id="salon">${logo}<h2>Salle d’attente</h2><p></p><button class="vert" data-a="rappeler">Rappeler</button></div></div><p id="mot"></p><div id="enplein"><button data-a="reduire" id="reduire">${ic("petit", 28)}Réduire</button><button data-a="jeu" aria-label="S’amuser">${ic("rire", 30)}</button><button data-a="fin" class="rouge" aria-label="Raccrocher">${ic("fin", 34)}</button></div><nav id="barre"><button data-a="mic"></button><button data-a="cam"></button><button data-a="tour">${ic("tour")}<span>Retourner</span></button><button data-a="reglages">${ic("regl")}<span>Réglages</span></button><button data-a="jeu" id="bjeu"></button><button id="ranger" data-a="ranger" hidden>${ic("ecran")}<span>Écran</span></button><button data-a="fin" class="rouge">${ic("fin", 34)}<span>Raccrocher</span></button></nav>`;
   const L = [...visio.P.values()].filter((p) => p.g.type === "tel"), ecran = [...visio.gens].some((g) => g.type === "ecran" && g.m === visio.m);
-  const m = tuile("moi", "Moi", visio.flux, [!visio.mic && "Micro coupé", !visio.cam && "Caméra coupée"].filter(Boolean).join(", "), true); m.classList.toggle("miroir", visio.face === "user");
+  const m = tuile("moi", "Moi", visio.flux, [!visio.mic && "Micro coupé", !visio.cam && "Caméra coupée", visio.cadreur.deguise && visio.cadreur.etat === "charge" && "Déguisement en préparation…"].filter(Boolean).join(", "), true); m.classList.toggle("miroir", visio.face === "user");
   for (const p of L) { const e = tuile(p.id, p.g.nom, p.flux, visio.etat(p)); e.dataset.c = p.g.c || 0; e.classList.toggle("pause", !!p.pause); volume(p, $("video", e)); e.classList.toggle("parle", parle.includes(p.id)); e.classList.toggle("main", !!visio.gens.find((g) => g.sid === p.id)?.main); }
-  m.classList.toggle("main", main); pose($("[data-a=main]"), MAIN + `<span>${main ? "Baisser" : "Main"}</span>`); $("[data-a=main]").classList.toggle("leve", main); const mains = visio.gens.filter((g) => g.main && g.sid !== moi).map((g) => g.nom);
+  m.classList.toggle("main", main); pose($("#bjeu"), main ? MAIN + "<span>Main levée</span>" : ic("rire") + "<span>S’amuser</span>"); $("#bjeu").classList.toggle("leve", main); const cj = L.map((p) => p.id + p.g.nom).join() + main + visio.cadreur.deguise; if ($("#jeu")._l !== cj) { $("#jeu")._l = cj; peintJeu(); } m.classList.toggle("costume", !!visio.cadreur.deguise); if (visio.cadreur.deguise && visio.cadreur.etat === "erreur") { visio.costume(""); info("Les déguisements ne marchent pas sur cet appareil."); } const mains = visio.gens.filter((g) => g.main && g.sid !== moi).map((g) => g.nom);
   $("#mur").querySelectorAll(".tuile").forEach((e) => { if (e.dataset.id !== "moi" && !L.some((p) => p.id === e.dataset.id)) e.remove(); }); $("#mur").dataset.n = L.length; dispose(); m.classList.toggle("parle", parle.includes("moi"));
   const ouverts = (S?.famille || []).filter((f) => f.la && f.id !== S.moi).map((f) => f.nom); $("#salon p").textContent = !visio.flux ? "Autorise la caméra et le micro" : ouverts.length ? `Appli ouverte chez ${ouverts.join(", ")}` : "Personne n’a encore ouvert l’appli";
   const E = MIEN(); $("#ranger").hidden = !E || !L.length;
   $("#mot").textContent = !enLigne ? "Connexion perdue, reprise en cours…" : !L.length ? "En attente des autres" : L.some((p) => p.lent && !p.ok) ? "Une liaison ne passe pas. Essayez tous les deux en Wi-Fi." : mains.length ? `${mains.join(" et ")} ${mains.length > 1 ? "lèvent" : "lève"} la main` : E && !E.v ? "Le grand écran a une ancienne version : ferme et rouvre son appli" : ecran ? (tv() && !L.every((p) => surTv(p.id)) ? "Le son n’arrive pas sur l’écran : il sort d’ici" : tv() ? (visio.tait ? "Les autres parlent" : "L’image et le son sont sur l’écran") : "L’image est sur l’écran, le son sort d’ici") : "";
   pose($("[data-a=mic]"), ic(visio.mic ? "mic" : "micno") + `<span>${visio.mic ? "Micro" : "Micro coupé"}</span>`); $("[data-a=mic]").classList.toggle("coupe", !visio.mic);
   pose($("[data-a=cam]"), ic(visio.cam ? "cam" : "camno") + `<span>${visio.cam ? "Caméra" : "Caméra coupée"}</span>`); $("[data-a=cam]").classList.toggle("coupe", !visio.cam);
-  visio.ecoute(L.some((p) => surTv(p.id)) && lis("antiecho", true));
+  tonalite(); visio.ecoute(L.some((p) => surTv(p.id)) && lis("antiecho", true));
   const cur = L.map((p) => p.g.m).join(); if (!$("#reglages").hidden && onglet === "son" && $("#reglages")._l !== cur) peintReglages();
 }
+const FORCES = { doux: 0.35, normal: 0.8, fort: 1.6 }; let coupe = null, attend = null, ecoute = null;
+const choixSon = (k, T, d) => { const v = lis(k, d); return T[v] || T[d]; };
 function sonnerie(on) { // sonne et vibre seulement si l'appli est ouverte
-  clearInterval(sonnerie.t); if (!on) { try { navigator.vibrate?.(0); } catch {} return; }
-  const coup = () => { try { navigator.vibrate?.([400, 200, 400]); } catch {} if (ac?.state !== "running") return; [0, 0.35].forEach((d) => { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + d; o.frequency.value = d ? 660 : 523; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.32); }); };
-  coup(); sonnerie.t = setInterval(coup, 2200);
+  clearInterval(sonnerie.t); coupe?.(); coupe = null; ecoute?.(); ecoute = null; if (!on) { try { navigator.vibrate?.(0); } catch {} return; }
+  const S = choixSon("sonnerie", SONNERIES, "carillon"), coup = () => { try { navigator.vibrate?.([400, 200, 400]); } catch {} if (!coupe && ac?.state === "running") coupe = joue(ac, S, FORCES[lis("force-son", "normal")]); }; contexte(); coup(); sonnerie.t = setInterval(coup, 2200);
 }
+function tonalite() { // ce que j'entends en attendant qu'on réponde
+  const on = veut && visio.on && S?.appel?.sonne && Date.now() - S.recu + S.appel.sonne.age < 45000 && ![...visio.P.values()].some((p) => p.g.type === "tel"); if (!on) { attend?.(); attend = null; return; }
+  if (!attend && ac?.state === "running") attend = joue(ac, choixSon("tonalite", TONALITES, "classique"), 0.5);
+}
+
+/* ---- s'amuser ---- */
+let cible = "moi";
+function peintJeu() {
+  const L = [...visio.P.values()].filter((p) => p.g.type === "tel"); if (cible !== "moi" && !L.some((p) => p.id === cible)) cible = "moi"; const k = cible === "moi" ? visio.cadreur.deguise : visio.P.get(cible)?.habit || "";
+  morphe($("#jeu"), `<header><h2 tabindex="-1">S’amuser</h2><button data-a="fermejeu">Fermer</button></header><div class="corps"><div class="reactions">${Object.entries(REACTIONS).map(([k, [t, s]]) => `<button data-a="reagir" data-k="${k}">${s}<span>${t}</span></button>`).join("")}</div>
+  <div class="deux"><button data-a="main" class="${main ? "choisi" : ""}">${MAIN}<span>${main ? "Baisser la main" : "Lever la main"}</span></button><button data-a="photo">${ic("photo")}<span>Photo de famille</span></button></div>
+  <h3>Déguiser</h3><div class="gens"><button data-a="cible" data-k="moi" class="${cible === "moi" ? "choisi" : ""}">Moi</button>${L.map((p) => `<button data-a="cible" data-k="${p.id}" class="${cible === p.id ? "choisi" : ""}">${esc(p.g.nom)}</button>`).join("")}</div>
+  <div class="habits">${Object.entries(ACCESSOIRES).map(([x, [t]]) => `<button data-a="habit" data-k="${x}" class="${k === x ? "choisi" : ""}"><img src="/deg/${x}.svg" alt=""><span>${t}</span></button>`).join("")}</div><button data-a="habit" data-k="">Enlever le déguisement</button>${inter("degok", "Les autres peuvent me déguiser", lis("degok", true))}</div>`);
+}
+const fermeJeu = () => { $("#jeu").hidden = true; if ($("#reglages").hidden) $("#fond").hidden = true; };
+function onMeDeguise(m) {
+  if (!veut || (m.k && !ACCESSOIRES[m.k])) return; if (!m.moi && !lis("degok", true)) return; visio.costume(m.k); peintAppel(); if (!m.moi) info(m.k ? `${m.par} t’a déguisé : ${ACCESSOIRES[m.k][0]}. Touche ta petite image pour l’enlever.` : `${m.par} a enlevé ton déguisement.`);
+}
+let cliche = null;
+function photo(m) { // tout le monde voit le compte à rebours ; seul celui qui l'a demandée fabrique la photo, sur son téléphone
+  fermeJeu(); if (m.moi) { photoEn = Date.now(); dispose(); } compte(m.nom, async () => {
+    if (!m.moi || !veut) return; try { cliche = await compose(); montrePhoto(); } catch { info("La photo n’a pas marché. Réessaie."); } photoEn = 0; dispose();
+  });
+}
+async function compose() {
+  const bas = 130, I = [...document.querySelectorAll("#mur .tuile")].map((e) => ({ id: e.dataset.id, v: $("video", e), nom: e.dataset.id === "moi" ? S.nom : $("b", e).textContent, coul: S.famille.find((f) => (e.dataset.id === "moi" ? f.id === S.moi : f.nom === $("b", e).textContent))?.c || 0 })).filter((x) => x.v.videoWidth);
+  const [L, H] = [[1600, 1200], [1600, 1000], [1200, 1500], [1400, 1400]].map(([l, h]) => [l, h, Object.values(plan(I.map((x) => ({ id: x.id, r: forme(x.v) })), l - 120, h - bas - 90, { e: 34 })).reduce((s, q) => s + q.l * q.h, 0) / (l * h)]).sort((a, b) => b[2] - a[2])[0]; // le format le mieux rempli
+  const c = Object.assign(document.createElement("canvas"), { width: L, height: H }), g = c.getContext("2d"); g.fillStyle = "#052E35"; g.fillRect(0, 0, L, H); const a = document.body.dataset.amb; if (a !== "sobre") { const f = new Image(); f.src = `/amb/${a}.webp`; try { await f.decode(); const k = Math.max(L / f.width, H / f.height); g.drawImage(f, (L - f.width * k) / 2, (H - f.height * k) / 2, f.width * k, f.height * k); } catch {} }
+  await document.fonts.load("700 40px Figtree").catch(() => {}); const P = plan(I.map((x) => ({ id: x.id, r: forme(x.v) })), L - 120, H - bas - 90, { e: 34 });
+  for (const x of I) { const q = P[x.id], X = q.x + 60, Y = q.y + 60; g.fillStyle = "#fff"; g.fillRect(X - 10, Y - 10, q.l + 20, q.h + 20); g.drawImage(x.v, X, Y, q.l, q.h); g.font = "700 38px Figtree, sans-serif"; const w = g.measureText(x.nom).width + 44; g.fillStyle = ["#0060DF", "#CC3D06", "#007F49", "#B3122F", "#00737F"][x.coul]; g.fillRect(X, Y + q.h - 62, w, 62); g.fillStyle = "#fff"; g.fillText(x.nom, X + 22, Y + q.h - 18); }
+  g.fillStyle = "#052E35e0"; g.fillRect(0, H - bas, L, bas); g.fillStyle = "#fff"; g.textAlign = "center"; g.font = "700 46px Figtree, sans-serif"; g.fillText("Notre photo de famille, le " + new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }), L / 2, H - 48);
+  const b = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.92)); return { u: c.toDataURL("image/jpeg", 0.9), f: new File([b], "photo-de-famille.jpg", { type: "image/jpeg" }) };
+}
+function montrePhoto() { $("#photo")?.remove(); document.body.insertAdjacentHTML("beforeend", `<div id="photo" role="dialog" aria-label="Photo de famille"><img src="${cliche.u}" alt="Photo de famille"><div class="deux"><button data-a="gardephoto" class="vert">Enregistrer ou envoyer</button><button data-a="jettephoto">Fermer</button></div></div>`); }
 
 /* ---- accueil ---- */
 function peint() {
@@ -175,7 +213,7 @@ const notes = (H) => H.map(([v, d, L]) => `<div class="note"><b>Version ${v}</b>
 
 /* ---- réglages ---- */
 let objs = [];
-const ferme = () => { if (!$("#reglages").hidden) ferme.vers?.isConnected && ferme.vers.focus({ preventScroll: true }); $("#reglages").hidden = $("#fond").hidden = true; };
+const ferme = () => { ecoute?.(); ecoute = null; if (!$("#reglages").hidden) ferme.vers?.isConnected && ferme.vers.focus({ preventScroll: true }); $("#reglages").hidden = $("#fond").hidden = true; };
 const ONGLETS = [["son", "Son"], ["camera", "Caméra"], ["ecran", "Écran"], ["famille", "Famille"], ["ambiance", "Ambiance"], ["apropos", "Infos"]];
 const inter = (k, t, on, d = "") => `<label class="inter"><span>${t}${d ? `<small>${d}</small>` : ""}</span><input type="checkbox" data-c="${k}" ${on ? "checked" : ""}><i></i></label>`;
 const motSuivi = () => { const C = visio.cadreur; return !visio.on ? "Le suivi démarrera pendant l’appel." : C.etat === "charge" ? "Préparation du suivi, environ 10 Mo la première fois…" : C.etat === "erreur" ? "Le suivi ne marche pas sur cet appareil. Choisis Zoom à la main." : C.combien ? `Je suis ${C.combien} personne${C.combien > 1 ? "s" : ""}` : "Je cherche quelqu’un dans l’image…"; };
@@ -210,7 +248,9 @@ const VUES = {
     const E = (S.ecrans || []).filter((e) => e.la), T = tv();
     return (E.length ? `<h3>Le son sort de</h3><div class="rangs"><button data-a="sonici" class="${T ? "" : "choisi"}">Ce téléphone</button>${E.map((e) => `<button data-a="sontv" data-id="${e.id}" class="${T?.id === e.id ? "choisi" : ""}">${esc(e.nom)}</button>`).join("")}</div>${E.map((e) => `<button data-a="bip" data-id="${e.id}">Tester le son : ${esc(e.nom)}</button>`).join("")}` + (T ? inter("antiecho", "Éviter l’écho", lis("antiecho", true), "Coupe ton micro pendant que les autres parlent. Pour parler tous en même temps, choisis plutôt « Ce téléphone ».") : "") : "")
       + (L.length ? L.map((p) => { const v = Math.round((volumes[p.g.m] ?? 1) * 100); return `<label class="curseur"><span>${esc(p.g.nom)}</span><output>${v} %</output><input type="range" min="0" max="150" step="5" value="${v}" data-v="${p.g.m}"></label>`; }).join("") : `<p>Pendant un appel, chaque personne a son curseur ici.</p>`)
-      + inter("agc", "Renforcer ma voix quand je suis loin", visio.agc, "Coupé par défaut : une fois allumé, le téléphone peut faire varier le volume de ta voix chez les autres.");
+      + inter("agc", "Renforcer ma voix quand je suis loin", visio.agc, "Coupé par défaut : une fois allumé, le téléphone peut faire varier le volume de ta voix chez les autres.")
+      + (veut ? "<p>Les sonneries se choisissent hors appel.</p>" : (() => { const R = (a, T, k, d) => `<div class="rangs">${Object.entries(T).map(([x, [t]]) => `<button data-a="${a}" data-k="${x}" class="${lis(k, d) === x ? "choisi" : ""}">${t}</button>`).join("")}</div>`, f = lis("force-son", "normal");
+        return `<h3>Quand on m’appelle</h3>${R("sonnerie", SONNERIES, "sonnerie", "carillon")}<div class="seg">${[["doux", "Doux"], ["normal", "Normal"], ["fort", "Fort"]].map(([k, t]) => `<button data-a="forceson" data-k="${k}" class="${f === k ? "choisi" : ""}">${t}</button>`).join("")}</div><h3>Quand j’appelle</h3>${R("tonalite", TONALITES, "tonalite", "classique")}<p>Touche un nom pour l’écouter. Si l’appli est fermée, c’est le son de notification du téléphone.</p>`; })());
   },
   camera: () => { const z = visio.cadre === "fixe" ? visio.zoomInfo() : null, C = visio.cadreur, m = C.manuel;
     const cad = `<h3>Cadrage</h3><div class="seg">${[["fixe", "Fixe"], ["auto", "Me suivre"], ["manuel", "À la main"]].map(([k, t]) => `<button data-a="cadrage" data-k="${k}" class="${visio.cadre === k ? "choisi" : ""}">${t}</button>`).join("")}</div>`
@@ -232,7 +272,7 @@ function peintReglages() {
 }
 function texteBilan() {
   const l = [`Visio Family ${VERSION}, ${appareil()}, ${new Date().toLocaleString("fr-FR")}`, `Écran gardé allumé : ${visio.verrouOk ? "oui" : visio.on ? "non pris en charge" : "à voir en appel"}`];
-  if (tv() && visio.compte) l.push(`Son sur l’écran, éviter l’écho ${lis("antiecho", true) ? "allumé" : "coupé"}, mon micro ouvert ${Math.round((100 * (visio.ouvert || 0)) / visio.compte)} % du temps${visio.mic ? "" : ", MICRO COUPÉ"}`); if (repeches) l.push(`Appuis rattrapés : ${repeches}`); if (!bilan.length) { const d = lis("bilan", ""); l.push(d ? "\nDernier appel :\n" + d : "Lance un appel pour voir les mesures."); } if (visio.on) l.push(`Cadrage : ${visio.cadre}${visio.cadre === "auto" ? ", " + motSuivi() + (visio.cadreur.pourquoi ? ` (${visio.cadreur.pourquoi})` : "") : ""}`);
+  if (tv() && visio.compte) l.push(`Son sur l’écran, éviter l’écho ${lis("antiecho", true) ? "allumé" : "coupé"}, mon micro ouvert ${Math.round((100 * (visio.ouvert || 0)) / visio.compte)} % du temps${visio.mic ? "" : ", MICRO COUPÉ"}`); if (visio.cadreur.deguise) l.push(`Déguisement : ${visio.cadreur.deguise}, têtes vues ${visio.cadreur.tetes?.length || 0}, calcul ${visio.cadreur.ms || "?"} ms`); if (repeches) l.push(`Appuis rattrapés : ${repeches}`); if (!bilan.length) { const d = lis("bilan", ""); l.push(d ? "\nDernier appel :\n" + d : "Lance un appel pour voir les mesures."); } if (visio.on) l.push(`Cadrage : ${visio.cadre}${visio.cadre === "auto" ? ", " + motSuivi() + (visio.cadreur.pourquoi ? ` (${visio.cadreur.pourquoi})` : "") : ""}`);
   for (const m of bilan) l.push(`${m.type === "ecran" ? (visio.P.get(m.sid)?.g.m === S?.moi ? "Vers mon écran" : "Vers l’écran de l’autre maison") : m.nom} : ${m.etat}, délai ${m.delai ?? "?"} ms, ${m.relais ? "par le relais" : "liaison directe"}`, m.l ? `  reçu ${m.l}x${m.h}, ${m.ips} images/s, ${m.kbps} kb/s, perte ${m.perte} %, ${m.codec}, retard image ${m.retard ?? "?"} ms, son ${m.retardSon ?? "?"} ms${m.audio === undefined || surTv(m.sid) ? "" : m.voix ? ", son reçu" : m.audio ? ", son reçu mais silencieux" : ", AUCUN SON REÇU"}` : "", m.el ? `  envoyé ${m.el}x${m.eh}, ${m.eips} images/s, ${m.ekbps} kb/s, ${m.ecodec}${m.frein && m.frein !== "none" ? ", limité par " + (m.frein === "cpu" ? "le téléphone" : "le réseau") : ""}` : "");
   if (mesureTv && Date.now() - mesureTv.q < 15000) { l.push(`Écran « ${mesureTv.ecran} » (${mesureTv.info})`); for (const m of mesureTv.l) l.push(`  ${m.nom} : ${m.etat}${m.noir ? `, RIEN À L’ÉCRAN (${m.kbps || 0} kb/s reçus, ${m.decodees || 0} images décodées)` : ""}, ${m.l || 0}x${m.h || 0}, ${m.ips ?? 0} images/s, ${m.jetees ?? 0} perdues, ${tv() && visio.P.has(m.sid) ? `son ${m.sort ? (m.voix ? "joué, avec du bruit dedans" : "joué, mais silencieux") : m.bloque ? "BLOQUÉ par l’écran" : m.audio ? "reçu mais pas joué" : "PAS REÇU"}, ` : ""}décodage ${m.decode ?? "?"} ms, ${m.codec || "?"}, qualité ${m.niveau || 1} sur 4, retard image ${m.retard ?? "?"} ms, son ${m.retardSon ?? "?"} ms`); }
   if (visio.refaits) l.push(`Liaisons refaites pour retard : ${visio.refaits}`);
@@ -242,6 +282,11 @@ setInterval(async () => { if (veut && visio.on) { bilan = await visio.mesures();
 
 const copie = async (t) => { try { await navigator.clipboard.writeText(t); info("Copié."); } catch { prompt("Copie ce texte :", t); } };
 const ACTIONS = {
+  sonnerie(b) { garde("sonnerie", b.dataset.k); essaie(SONNERIES[b.dataset.k], FORCES[lis("force-son", "normal")]); if (b.dataset.k === "aucune") try { navigator.vibrate?.([400, 200, 400]); } catch {} }, forceson(b) { garde("force-son", b.dataset.k); essaie(choixSon("sonnerie", SONNERIES, "carillon"), FORCES[b.dataset.k]); }, tonalite(b) { garde("tonalite", b.dataset.k); essaie(TONALITES[b.dataset.k], 0.5); },
+  jeu() { peintJeu(); $("#jeu").hidden = $("#fond").hidden = false; }, fermejeu: () => fermeJeu(), reagir(b) { if (dit({ t: "reaction", k: b.dataset.k })) fermeJeu(); }, cible(b) { cible = b.dataset.k; peintJeu(); }, photo: () => dit({ t: "photo" }),
+  habit(b) { const k = b.dataset.k; if (cible === "moi") { visio.costume(k); peintAppel(); } else { const p = visio.P.get(cible); if (p && dit({ t: "deguise", pour: cible, k })) { p.habit = k; info(k ? `${p.g.nom} : ${ACCESSOIRES[k][0]}. Cela peut prendre quelques secondes.` : `Déguisement enlevé pour ${p.g.nom}.`); } } peintJeu(); },
+  nu() { if (visio.cadreur.deguise) { visio.costume(""); peintAppel(); } }, jettephoto() { $("#photo")?.remove(); cliche = null; },
+  async gardephoto() { if (!cliche) return; if (navigator.canShare?.({ files: [cliche.f] })) try { return await navigator.share({ files: [cliche.f] }); } catch (e) { if (e.name === "AbortError") return; } const a = Object.assign(document.createElement("a"), { href: cliche.u, download: cliche.f.name }); a.click(); },
   recharge: () => location.reload(), appeler: (b) => rejoins(b.dataset.id), rappeler: (b) => { dit({ t: "rappeler", pour: b.dataset.id }); info(b.dataset.nom ? `Ça sonne chez ${b.dataset.nom}.` : "Ça sonne."); },
   apropos() { onglet = "apropos"; ACTIONS.reglages(); }, vu() { $("#neuf")?.remove(); }, majapp(b) { dit({ t: "majapp", app: b.dataset.app || "" }); },
   notif: () => notifs(true), notifnon() { dit({ t: "push" }); navigator.serviceWorker.ready.then((r) => r.pushManager.getSubscription()).then((s) => s?.unsubscribe()).catch(() => {}); }, essaipush: () => dit({ t: "essaipush" }), plustard() { garde("plustard", Date.now()); peint(); },
@@ -261,6 +306,7 @@ const ACTIONS = {
   delier: (b) => sur(b, () => dit({ t: "delier", id: b.dataset.id })), nouveaulien: (b) => sur(b, () => dit({ t: "nouveaulien", id: b.dataset.id }), "L’ancien lien s’arrête. Toucher encore pour confirmer"), supprimer: (b) => sur(b, () => dit({ t: "supprimer", id: b.dataset.id })),
   async envoyer(b) { const x = S.gestion.find((y) => y.id === b.dataset.id), u = `${location.origin}/f/${x.cle}`, t = `Bonjour ${x.nom}, voici ton lien personnel pour nos appels vidéo. Garde-le, c’est toujours le même, et ne le donne à personne.`; if (navigator.share) try { return await navigator.share({ text: t, url: u }); } catch (e) { if (e.name === "AbortError") return; } copie(t + "\n" + u); },
 };
+const essaie = async (S, v) => { ecoute?.(); ecoute = null; peintReglages(); const C = contexte(); try { if (C && C.state !== "running") await C.resume(); } catch {} if (C?.state === "running") ecoute = joue(C, S, v, false); };
 const sur = (b, f, t = "Toucher encore pour confirmer") => { if (b.dataset.sur) return f(); b.dataset.sur = 1; const v = b.textContent; b.textContent = t; b.classList.add("rouge"); setTimeout(() => { if (b.isConnected) { delete b.dataset.sur; b.textContent = v; b.classList.remove("rouge"); } }, 4000); };
 /* Un appui dont le navigateur perd le « clic » est quand même pris en compte. */
 let appui = null, rattrape = 0;
@@ -270,7 +316,7 @@ document.addEventListener("pointerup", (e) => { const p = appui; appui = null; i
   clearTimeout(rattrape); rattrape = setTimeout(() => { rattrape = 0; const b = p.b.isConnected ? p.b : document.elementFromPoint(p.x, p.y)?.closest("[data-a]"); if (!b || b.disabled || JSON.stringify(b.dataset) !== p.d) return; muetJusque = Date.now() + 500; repeches++; ACTIONS[b.dataset.a]?.(b); }, 90); }, true);
 let muetJusque = 0, repeches = 0;
 document.addEventListener("click", (e) => { clearTimeout(rattrape); rattrape = 0; if (e.isTrusted && Date.now() < muetJusque) { e.preventDefault(); e.stopPropagation(); } }, true);
-document.addEventListener("click", (e) => { contexte(); if (e.target.id === "fond") return ferme(); const b = e.target.closest("[data-a]"); if (b) ACTIONS[b.dataset.a]?.(b); if ($("#mur")?.dataset.touche) { delete $("#mur").dataset.touche; $("#mur").querySelectorAll("video").forEach((v) => v.play().catch(() => {})); } });
+document.addEventListener("click", (e) => { contexte(); if (e.target.id === "fond") return fermeJeu(), ferme(); const b = e.target.closest("[data-a]"); if (b) ACTIONS[b.dataset.a]?.(b); if ($("#mur")?.dataset.touche) { delete $("#mur").dataset.touche; $("#mur").querySelectorAll("video").forEach((v) => v.play().catch(() => {})); } });
 document.addEventListener("touchstart", () => {}, { passive: true }); // sans cela, l'iPhone ne montre pas qu'un bouton est enfoncé
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") !$("#reglages").hidden ? ferme() : grand && ACTIONS.reduire(); if (e.key === "Enter" && e.target.matches?.(".tuile[data-a]")) ACTIONS.plein(e.target); });
 document.addEventListener("submit", (e) => {
@@ -280,7 +326,7 @@ document.addEventListener("submit", (e) => {
   if (f === "fcreer") { lien.envoie({ t: "creer", nom: $("#nouveau").value.trim() }); $("#nouveau").value = ""; $("#nouveau").blur(); }
 });
 document.addEventListener("input", (e) => { if (e.target.dataset?.man) { const k = e.target.dataset.man, m = visio.cadreur.manuel; m[k] = +e.target.value; if (k === "z") e.target.parentNode.querySelector("output").textContent = m.z.toFixed(1) + " ×"; return; } if (e.target.dataset?.z) { visio.zoome(+e.target.value); e.target.parentNode.querySelector("output").textContent = (e.target.value / e.target.dataset.z).toFixed(1) + " ×"; return; } const m = e.target.dataset?.v; if (!m) return; volumes[m] = e.target.value / 100; garde("volumes", volumes); e.target.parentNode.querySelector("output").textContent = e.target.value + " %"; contexte(); peintAppel(); const e2 = tv(); if (e2) { clearTimeout(info.v); info.v = setTimeout(() => lien.envoie({ t: "volecran", id: e2.id, m, n: Math.min(1, volumes[m]) }), 200); } });
-document.addEventListener("change", async (e) => { const c = e.target.dataset?.c; if (c === "agc") { visio.agc = e.target.checked; garde("agc", visio.agc); if (visio.on) await visio.repareCamera(true); } if (c === "antiecho") { garde("antiecho", e.target.checked); peintAppel(); } if (c === "vp8") lien.envoie({ t: "codec", v: e.target.checked ? "vp8" : "auto" }); });
+document.addEventListener("change", async (e) => { const c = e.target.dataset?.c; if (c === "agc") { visio.agc = e.target.checked; garde("agc", visio.agc); if (visio.on) await visio.repareCamera(true); } if (c === "degok") garde("degok", e.target.checked); if (c === "antiecho") { garde("antiecho", e.target.checked); peintAppel(); } if (c === "vp8") lien.envoie({ t: "codec", v: e.target.checked ? "vp8" : "auto" }); });
 addEventListener("pagehide", (e) => { if (veut && !e.persisted) lien?.envoie({ t: "quitter" }); });
 const maj = new Maj({ libre: () => !veut && !occupe && $("#sonne").hidden && !/INPUT/.test(document.activeElement?.tagName || "") && $("#reglages").hidden, change: () => { peint(); if (onglet === "apropos" && !$("#reglages").hidden) peintReglages(); } });
 { const vue = lis("vue", ""), H = vue ? HISTORIQUE.filter(([v]) => neuve(v, vue)) : []; // après une mise à jour : ce qui a changé depuis la dernière ouverture

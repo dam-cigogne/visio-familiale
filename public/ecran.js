@@ -4,6 +4,7 @@ import { VERSION } from "./version.js";
 import { Maj } from "./maj.js";
 import { plan, range } from "./plan.js";
 import { ambiance } from "./ambiance.js";
+import { vole, compte } from "./fete.js";
 const VIDE = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"; // évite le gros symbole « lecture » d'Android
 let parle = [], S = null, code = "", vue = lis("tv-vue", "egal"), choix = 0, dernier = "", choisi = "", moi = sid(), infos = lis("tv-infos", false), rel = null;
 let coul = "vif", lourd = false; const couleurs = () => (document.body.dataset.coul = lourd ? "nat" : coul || "vif");
@@ -18,6 +19,7 @@ const lien = new Lien(() => "/ws?role=ecran", {
     else if (m.t === "lie") { garde("ecran", { id: m.id, secret: m.secret }); code = ""; clearTimeout(lien.r); }
     else if (m.t === "refus") { if (m.r === "delie") { try { localStorage.removeItem("visio-ecran"); } catch {} visio.arrete(); lien.refait(); } }
     else if (m.t === "sig") visio.recoit(m); else if (m.t === "parle") { parle = m.l; peint(); } else if (m.t === "parti") visio.parti(m.sid);
+    else if (m.t === "reaction") vole(m.k, m.nom); else if (m.t === "photo") compte(m.nom);
     else if (m.t === "recharge") maj.force();
     else if (m.t === "bip") try { const C = (window.__ac ||= new AudioContext()); C.resume(); [523, 659, 784].forEach((f, i) => { const o = C.createOscillator(), g = C.createGain(), t = C.currentTime + 0.1 + i * 0.45; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.4, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.4); o.connect(g).connect(C.destination); o.start(t); o.stop(t + 0.42); }); } catch {}
     else if (m.t === "etat") { S = m; garde("tv-z", m.z); garde("tv-amb", m.amb); document.body.dataset.amb = ambiance(m.amb); if (coul !== m.coul) { coul = m.coul; lourd = false; } couleurs(); if (m.vue + m.qui !== dernier) { dernier = m.vue + m.qui; vue = m.vue; choisi = m.qui; garde("tv-vue", vue); } taille(); maj.annonce(m.v); suis(); }

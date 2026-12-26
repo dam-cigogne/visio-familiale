@@ -197,6 +197,12 @@ export class Famille extends DurableObject {
     if (q.t === "parle") { // qui parle : le téléphone le dit à l'écran de sa maison
       if (a.s) for (const x of this.tous()) if (x.a.r === "e" && D.ecrans[x.a.e]?.m === a.m) this.dit(x.ws, { t: "parle", l: (Array.isArray(q.l) ? q.l : []).slice(0, 6).map((s) => propre(s, 12)) }); return;
     }
+    if (q.t === "reaction" || q.t === "photo" || q.t === "deguise") { // s'amuser : seulement entre les participants de l'appel
+      const now = Date.now(), R = (this.rythme ||= new Map()), c = a.a + q.t; if (!a.s || now - (R.get(c) || 0) < (q.t === "photo" ? 5000 : 250)) return; R.set(c, now); if (R.size > 200) R.clear();
+      const C = this.dansAppel(), k = propre(q.k, 12), nom = D.membres[a.m].nom || "Sans nom"; if (!C.some((x) => x.ws === ws)) return;
+      if (q.t === "deguise") { const x = C.find((y) => y.sid === q.pour && y.type === "tel"); if (x) this.dit(x.ws, { t: "deguise", k, par: nom, moi: x.ws === ws }); }
+      else for (const x of C) this.dit(x.ws, { t: q.t, k, nom, moi: x.ws === ws }); return;
+    }
     if (q.t === "main") { if (!a.s) return; ws.serializeAttachment({ ...a, main: !!q.on }); return this.diffuse(); }
     if (q.t === "rejoindre") {
       if (!/^[a-z0-9]{12}$/.test(q.sid || "")) return;

@@ -1,5 +1,6 @@
 /* Cadrage automatique : le téléphone ne bouge pas, c'est l'image qui zoome et suit les personnes.
    Tout se passe sur cet appareil : aucune image n'est envoyée pour être analysée. */
+import { ACCESSOIRES } from "./fete.js";
 export class Cadreur {
   constructor({ change }) { Object.assign(this, { change, mode: "auto", force: 2.4, manuel: { z: 1, x: 0.5, y: 0.5 }, etat: "", gens: [], v: null }); this.dessin = document.createElement("canvas"); this.petit = Object.assign(document.createElement("canvas"), { width: 256, height: 256 }); }
   async demarre(piste) {
@@ -17,10 +18,21 @@ export class Cadreur {
     const but = this.but(); this.c ||= { x: L / 2, y: H / 2, h: H, vx: 0, vy: 0, vh: 0 }; const c = this.c, k = this.mode === "auto" ? 4.5 : 40, a = 2 * Math.sqrt(k); // ressort amorti : démarre et s'arrête en douceur
     for (const [p, w] of [["x", "vx"], ["y", "vy"], ["h", "vh"]]) { c[w] += (k * (but[p] - c[p]) - a * c[w]) * dt; c[p] += c[w] * dt; }
     const h = Math.min(H, Math.max(H / 6, c.h)), l = (h * L) / H, x = Math.min(L - l, Math.max(0, c.x - l / 2)), y = Math.min(H - h, Math.max(0, c.y - h / 2)); this.vue = { x, y, l, h };
-    try { this.g.drawImage(this.v, x, y, l, h, 0, 0, this.dessin.width, this.dessin.height); } catch {}
+    try { this.g.drawImage(this.v, x, y, l, h, 0, 0, this.dessin.width, this.dessin.height); if (this.deguise) this.pare(dt, x, y, l); } catch {}
+  }
+  /* ---- déguisements ---- */
+  habit(k) { const avant = this.deguise; this.deguise = Object.hasOwn(ACCESSOIRES, k) ? k : ""; if (!avant || !this.deguise) this.tetes = []; if (!this.deguise) return; const T = (this.tissus ||= {}); if (T[k]) return; const i = new Image(); i.onload = () => { const c = document.createElement("canvas"), e = 480 / i.naturalWidth; c.width = 480; c.height = Math.round(i.naturalHeight * e); c.getContext("2d").drawImage(i, 0, 0, c.width, c.height); T[k] = c; }; i.src = `/deg/${k}.svg`; }
+  tete(r, X, Y) { // place et taille d'une tête d'après les yeux, le nez et les oreilles
+    const p = r.p, vu = (i) => p[i][2] > 0.3; if (r.n < 0.2 || !vu(1) || !vu(2)) return null; const [ax, ay, bx, by] = [X(p[2][0]), Y(p[2][1]), X(p[1][0]), Y(p[1][1])], d = Math.hypot(bx - ax, by - ay), o = vu(3) && vu(4) ? Math.hypot(X(p[3][0]) - X(p[4][0]), Y(p[3][1]) - Y(p[4][1])) : 0, l = Math.max(d * 2.25, o * 1.08);
+    const x = (ax + bx) / 2, y = (ay + by) / 2, z = vu(0); return l < 14 ? null : { x, y, nx: z ? X(p[0][0]) : x, ny: z ? Y(p[0][1]) : y + l * 0.27, l, a: d > l * 0.2 ? Math.atan2(by - ay, bx - ax) : 0 };
+  }
+  coiffe(N) { const t = Date.now(); this.tetes ||= []; for (const n of N) { const g = this.tetes.find((g) => g.maj !== t && Math.hypot(g.n.x - n.x, g.n.y - n.y) < Math.max(g.n.l, n.l)); if (g) { n.l = g.n.l + (n.l - g.n.l) * 0.5; g.n = n; g.maj = t; } else this.tetes.push({ ...n, n, maj: t }); } this.tetes = this.tetes.filter((g) => t - g.maj < Math.max(900, (this.ms || 0) * 4)).slice(0, 6); }
+  pare(dt, x, y, l) { // pose l'accessoire sur chaque tête
+    const T = this.tissus?.[this.deguise], A = this.deguise && ACCESSOIRES[this.deguise][1]; if (!T || !this.tetes?.length) return; const e = this.dessin.width / l, g = this.g, k = 1 - Math.exp(-dt * 20);
+    for (const t of this.tetes) { for (const i of ["x", "y", "nx", "ny", "l", "a"]) t[i] += (t.n[i] - t[i]) * k; const L = t.l * A.l * e, H = (L * T.height) / T.width; g.save(); g.translate(((A.nez ? t.nx : t.x) - x) * e, ((A.nez ? t.ny : t.y) - y) * e); g.rotate(t.a); g.drawImage(T, -L * A.x, t.l * A.d * e - H * A.y, L, H); g.restore(); }
   }
   but() { // où l'image doit aller
-    const { L, H } = this; if (this.mode === "manuel") { const m = this.manuel, h = H / m.z, l = L / m.z; return { x: Math.min(L - l / 2, Math.max(l / 2, m.x * L)), y: Math.min(H - h / 2, Math.max(h / 2, m.y * H)), h }; }
+    const { L, H } = this; if (this.mode === "fixe") return { x: L / 2, y: H / 2, h: H }; if (this.mode === "manuel") { const m = this.manuel, h = H / m.z, l = L / m.z; return { x: Math.min(L - l / 2, Math.max(l / 2, m.x * L)), y: Math.min(H - h / 2, Math.max(h / 2, m.y * H)), h }; }
     const t = Date.now(), P = this.gens.filter((p) => p.fois >= 2 && t - p.vu < 3000); if (P.length) this.vuA = t;
     if (!P.length) { if (t - (this.vuA || 0) > 5000) this.b = { x: L / 2, y: H / 2, h: H }; return this.b || { x: L / 2, y: H / 2, h: H }; } // plus personne : on élargit au bout de 5 secondes
     const x0 = Math.min(...P.map((p) => p.x0)), x1 = Math.max(...P.map((p) => p.x1)), y0 = Math.min(...P.map((p) => p.y0)), y1 = Math.max(...P.map((p) => p.y1));
@@ -41,13 +53,15 @@ export class Cadreur {
     let n = 0; const p = this.petit.getContext("2d", { willReadFrequently: true });
     const tour = async () => {
       if (this.v !== v) return; let pause = 400; const q = performance.now();
-      if (this.mode === "auto" && v.videoWidth && !document.hidden) try {
+      if ((this.mode === "auto" || this.deguise) && v.videoWidth && !document.hidden) try {
         const { L, H } = this, c = Math.min(L, H), Z = [{ x: 0, y: 0, l: L, h: H }]; for (const f of [0, 0.5, 1]) Z.push({ x: (L - c) * f, y: (H - c) * f, l: c, h: c }); // toute l'image, puis par morceaux pour voir les personnes éloignées
         const P = this.gens.filter((g) => Date.now() - g.vu < 3000), b = P.length && n % 3 ? P[n % P.length] : null; let z;
-        if (b) { const s = Math.min(Math.max(L, H), Math.max(b.x1 - b.x0, b.y1 - b.y0) * 2.2), x = (b.x0 + b.x1) / 2, y = (b.y0 + b.y1) / 2; z = { x: x - s / 2, y: y - s / 2, l: s, h: s }; } else z = Z[(this.k = ((this.k || 0) + 1) % 4)];
+        const S = this.deguise && n % 5 ? (this.mode === "auto" ? P : (this.tetes || []).map(({ n: t }) => ({ x0: t.x - t.l * 1.9, x1: t.x + t.l * 1.9, y0: t.y - t.l * 1.5, y1: t.y + t.l * 2.3 }))) : [];
+        if (S.length) { const x0 = Math.min(...S.map((s) => s.x0)), x1 = Math.max(...S.map((s) => s.x1)), y0 = Math.min(...S.map((s) => s.y0)), y1 = Math.max(...S.map((s) => s.y1)), s = Math.min(Math.max(L, H), Math.max(x1 - x0, y1 - y0) * 1.1); z = { x: (x0 + x1 - s) / 2, y: (y0 + y1 - s) / 2, l: s, h: s }; }
+        else if (b) { const s = Math.min(Math.max(L, H), Math.max(b.x1 - b.x0, b.y1 - b.y0) * 2.2), x = (b.x0 + b.x1) / 2, y = (b.y0 + b.y1) / 2; z = { x: x - s / 2, y: y - s / 2, l: s, h: s }; } else z = Z[(this.k = ((this.k || 0) + 1) % 4)];
         n++; const e = 256 / Math.max(z.l, z.h), dx = (256 - z.l * e) / 2, dy = (256 - z.h * e) / 2; p.fillRect(0, 0, 256, 256); p.drawImage(v, 0, 0, L, H, dx - z.x * e, dy - z.y * e, L * e, H * e);
-        const R = await this.demande(p.getImageData(0, 0, 256, 256), 8000); if (this.v !== v) return; this.range(R.map((r) => this.personne(r, (x) => (x * 256 - dx) / e + z.x, (y) => (y * 256 - dy) / e + z.y)).filter(Boolean));
-        pause = Math.max(150, (performance.now() - q) * 1.2);
+        const R = await this.demande(p.getImageData(0, 0, 256, 256), 8000); if (this.v !== v) return; const X = (x) => (x * 256 - dx) / e + z.x, Y = (y) => (y * 256 - dy) / e + z.y; if (this.mode === "auto") this.range(R.map((r) => this.personne(r, X, Y)).filter(Boolean)); if (this.deguise) this.coiffe(R.map((r) => this.tete(r, X, Y)).filter(Boolean));
+        const ms = performance.now() - q; this.ms = Math.round((this.ms || ms) * 0.9 + ms * 0.1); pause = this.deguise ? Math.max(30, ms * 0.5) : Math.max(150, ms * 1.2);
       } catch (e) { pause = 1500; if (++this.rate > 6) { this.renvoie(); this.pourquoi = String(e?.message || e); this.etat = "erreur"; this.change(); return; } }
       this.t = setTimeout(tour, pause);
     };

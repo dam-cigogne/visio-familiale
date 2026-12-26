@@ -50,11 +50,15 @@ export class Visio {
   /* ---- caméra ---- */
   async remplace(genre, piste) { for (const p of this.P.values()) for (const e of p.pc.getSenders()) if (p.genre.get(e) === genre && !(genre === "audio" && !this.sonVers(p.g))) { await e.replaceTrack(piste).catch(() => {}); } }
   async habille(f) { // l'image envoyée : la caméra telle quelle, ou recadrée par le suivi
-    this.brute = f.getVideoTracks()[0]; if (this.cadre === "fixe") { this.cadreur.arrete(); return f; }
+    this.brute = f.getVideoTracks()[0]; if (this.cadre === "fixe" && !this.cadreur.deguise) { this.cadreur.arrete(); return f; }
     this.cadreur.mode = this.cadre; let s = null; try { s = await this.cadreur.demarre(this.brute); } catch {} if (!s) { this.cadreur.arrete(); return f; }
     return new MediaStream([...f.getAudioTracks(), s]);
   }
   async cadrage(mode) { const avant = this.cadre; this.cadre = mode; this.cadreur.mode = mode; await this.libre(); if (this.cadre !== mode) return; if (this.on && avant !== mode && (avant === "fixe" || mode === "fixe")) { this.zoom = 0; await this.repareCamera(true); } this.change(); }
+  async costume(k) { // met ou enlève un déguisement sur l'image que j'envoie
+    const C = this.cadreur, avant = C.deguise; C.habit(k); await this.libre(); if (C.deguise !== k || !this.on || !this.flux || this.cadre !== "fixe" || !!avant === !!k) return this.change();
+    this.occupe = true; try { const f = await this.habille(new MediaStream([...this.flux.getAudioTracks(), this.brute])); this.flux = f; this.applique(); await this.remplace("video", f.getVideoTracks()[0]); for (const p of this.P.values()) { p.regle = ""; this.debit(p); } } finally { this.occupe = false; } this.change();
+  }
   zoomInfo() { const t = this.brute, c = t?.getCapabilities?.().zoom; return c && c.max > c.min ? { min: c.min, max: Math.min(c.max, c.min * 6), pas: c.step || 0.1, v: t.getSettings().zoom ?? c.min } : null; }
   async zoome(v) { const t = this.brute; if (!t) return; this.zoom = v; try { await t.applyConstraints({ advanced: [{ zoom: v }] }); } catch {} }
   async objectifs() { try { return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput" && d.deviceId && d.label); } catch { return []; } }
