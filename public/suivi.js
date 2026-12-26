@@ -28,11 +28,16 @@ export class Cadreur {
     if (!b || !b.h) return (this.b = n); // petite zone calme : l'image ne bouge pas pour un simple geste
     const loin = Math.abs(n.x - b.x) > l * 0.09 || Math.abs(n.y - b.y) > h * 0.11 || n.h / b.h > 1.16 || n.h / b.h < 0.8; if (loin) this.suit = t; if (t - (this.suit || 0) < 900) this.b = n; return this.b;
   }
+  demande(image, delai) { // question posée à l'ouvrier, avec un temps limite
+    this.ouvrier ||= new Worker("/ia/ouvrier.js", { type: "module" }); const O = this.ouvrier, n = (this.num = (this.num || 0) + 1);
+    return new Promise((ok, non) => { const fin = (f, x) => { clearTimeout(t); O.removeEventListener("message", recu); O.removeEventListener("error", rate); f(x); }, recu = ({ data }) => { if (data.n === n) data.e ? fin(non, new Error(data.e)) : fin(ok, data.r); }, rate = (e) => fin(non, new Error(e.message || "ouvrier")), t = setTimeout(() => fin(non, new Error("trop long")), delai); O.addEventListener("message", recu); O.addEventListener("error", rate); O.postMessage({ n, image }); });
+  }
+  renvoie() { this.ouvrier?.terminate(); this.ouvrier = this.pret = this.ia = null; }
   async regarde(v) { // cherche les personnes, 3 à 5 fois par seconde
     try {
-      if (!this.ia) { this.etat = "charge"; this.change(); this.ia = await import("/ia/moteur.js"); await this.ia.charge("/ia/personnes.json"); }
+      if (!this.ia) { this.etat = "charge"; this.change(); await (this.pret ||= this.demande(null, 60000)); this.ia = true; }
       if (this.v !== v) return; this.etat = "actif"; this.change();
-    } catch (e) { this.ia = null; if (this.v === v) { this.etat = "erreur"; this.change(); } return; }
+    } catch (e) { this.renvoie(); this.pourquoi = String(e?.message || e); if (this.v === v) { this.etat = "erreur"; this.change(); } return; }
     let n = 0; const p = this.petit.getContext("2d", { willReadFrequently: true });
     const tour = async () => {
       if (this.v !== v) return; let pause = 400; const q = performance.now();
@@ -41,9 +46,9 @@ export class Cadreur {
         const P = this.gens.filter((g) => Date.now() - g.vu < 3000), b = P.length && n % 3 ? P[n % P.length] : null; let z;
         if (b) { const s = Math.min(Math.max(L, H), Math.max(b.x1 - b.x0, b.y1 - b.y0) * 2.2), x = (b.x0 + b.x1) / 2, y = (b.y0 + b.y1) / 2; z = { x: x - s / 2, y: y - s / 2, l: s, h: s }; } else z = Z[(this.k = ((this.k || 0) + 1) % 4)];
         n++; const e = 256 / Math.max(z.l, z.h), dx = (256 - z.l * e) / 2, dy = (256 - z.h * e) / 2; p.fillRect(0, 0, 256, 256); p.drawImage(v, 0, 0, L, H, dx - z.x * e, dy - z.y * e, L * e, H * e);
-        const R = await this.ia.cherche(this.petit); if (this.v !== v) return; this.range(R.map((r) => this.personne(r, (x) => (x * 256 - dx) / e + z.x, (y) => (y * 256 - dy) / e + z.y)).filter(Boolean));
+        const R = await this.demande(p.getImageData(0, 0, 256, 256), 8000); if (this.v !== v) return; this.range(R.map((r) => this.personne(r, (x) => (x * 256 - dx) / e + z.x, (y) => (y * 256 - dy) / e + z.y)).filter(Boolean));
         pause = Math.max(150, (performance.now() - q) * 1.2);
-      } catch (e) { pause = 1500; if (++this.rate > 6) { this.etat = "erreur"; this.change(); return; } }
+      } catch (e) { pause = 1500; if (++this.rate > 6) { this.renvoie(); this.pourquoi = String(e?.message || e); this.etat = "erreur"; this.change(); return; } }
       this.t = setTimeout(tour, pause);
     };
     this.rate = 0; tour();

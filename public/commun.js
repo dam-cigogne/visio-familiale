@@ -6,6 +6,22 @@ export const garde = (k, v) => { try { localStorage.setItem("visio-" + k, JSON.s
 export const sid = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join("");
 export const poste = async (u, o) => { const r = await fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(o) }); return { s: r.status, ...(await r.json().catch(() => ({}))) }; };
 
+/* Met une zone à jour sans remplacer ses boutons : un bouton remplacé sous le doigt perd l'appui. */
+const cle = (n) => (n.nodeType !== 1 ? n.nodeType : n.nodeName + ["a", "id", "app", "o", "k", "m", "c", "v", "f", "t", "man"].map((k) => n.dataset[k] ?? "").join("|"));
+function enfants(A, B) {
+  const L = [...B.childNodes];
+  L.forEach((y, i) => {
+    const x = A.childNodes[i]; if (!x) return A.append(y); if (cle(x) !== cle(y)) return x.replaceWith(y); if (y.nodeType !== 1) { if (x.data !== y.data) x.data = y.data; return; }
+    if (x.dataset.sur) return; // bouton en attente de confirmation
+    for (const { name } of [...x.attributes]) if (name !== "open" && !y.hasAttribute(name)) { x.removeAttribute(name); if (name === "checked") x.checked = false; }
+    for (const { name, value } of [...y.attributes]) if (name !== "open" && x.getAttribute(name) !== value) { x.setAttribute(name, value); if (name === "checked") x.checked = true; if (name === "value" && x !== document.activeElement) x.value = value; }
+    enfants(x, y);
+  });
+  while (A.childNodes.length > L.length) A.lastChild.remove();
+}
+export const morphe = (E, h) => { const T = document.createElement("template"); T.innerHTML = h; enfants(E, T.content); };
+export const pose = (E, h) => { if (E._h !== h) { E._h = h; E.innerHTML = h; } }; // ne touche à rien si rien n'a changé
+
 /* Liaison avec le serveur : se rétablit toute seule après une coupure. */
 export class Lien {
   constructor(adresse, { ouvert, recu, etat }) { Object.assign(this, { adresse, ouvert, recu, etat, essais: 0, stop: false }); this.ouvre();
@@ -22,6 +38,6 @@ export class Lien {
     ws.onclose = () => { if (ws !== this.ws || this.stop) return; this.etat(false); clearTimeout(this.t); this.t = setTimeout(() => this.ouvre(), Math.min(15000, 500 * 2 ** this.essais++)); };
   }
   refait() { if (this.stop) return; const w = this.ws; this.ws = null; try { w?.close(); } catch {} this.etat(false); this.ouvre(); }
-  envoie(o) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(o)); }
+  envoie(o) { if (this.ws?.readyState !== 1) return false; this.ws.send(JSON.stringify(o)); return true; }
   arrete() { this.stop = true; clearTimeout(this.t); clearInterval(this.pouls); try { this.ws?.close(); } catch {} }
 }

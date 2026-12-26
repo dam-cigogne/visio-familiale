@@ -12,9 +12,14 @@ export class Visio {
   constructor({ envoie, change, ice, ecran = false }) {
     Object.assign(this, { envoie, change, ice, ecran, P: new Map(), sid: "", on: false, flux: null, mic: true, cam: true, face: "user", agc: false, gens: [], codec: "auto", cadre: "fixe", simples: new Set() }); if (!ecran) this.cadreur = new Cadreur({ change: () => this.change() });
     this.horloge = setInterval(() => this.veilleSur(), 3000);
-    if (!ecran) document.addEventListener("visibilitychange", () => { if (!document.hidden && this.on) { this.ecranAllume(); setTimeout(() => this.repareCamera(), 900); } });
+    if (!ecran) document.addEventListener("visibilitychange", () => { if (!document.hidden && this.on) { this.ecranAllume(); setTimeout(() => this.repareCamera(), 900); } this.pause(); });
   }
-  dire(a, d) { this.envoie({ t: "sig", a, d }); }
+  pause() { // un téléphone passé sur une autre appli coupe sa caméra : on le dit aux autres
+    if (this.ecran || !this.on || !/iPhone|iPad|Android/.test(navigator.userAgent) && !(/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) return;
+    const n = document.hidden ? 1 : 0; if (!n && !this.enPause) return; let ok = true; for (const id of this.P.keys()) ok = this.dire(id, { pause: n }) !== false && ok; if (n || ok) this.enPause = n;
+  }
+  etat(p) { return p.pause ? "Appli en pause" : p.pc.connectionState === "connected" ? "" : p.ok ? "Reconnexion…" : p.lent ? "Liaison impossible" : "Connexion…"; }
+  dire(a, d) { return this.envoie({ t: "sig", a, d }); }
   audio() { return { echoCancellation: true, noiseSuppression: true, autoGainControl: this.agc }; }
   video() { return { ...(this.objectif ? { deviceId: { exact: this.objectif } } : { facingMode: this.face }), width: { ideal: this.cadre === "fixe" ? 1280 : 1920 }, height: { ideal: this.cadre === "fixe" ? 720 : 1080 }, frameRate: { ideal: 25, max: 30 } }; }
 
@@ -34,7 +39,7 @@ export class Visio {
   }
   arrete() {
     this.sourd(); this.on = this.pret = false; for (const id of [...this.P.keys()]) this.ferme(id);
-    this.flux?.getTracks().forEach((t) => t.stop()); this.brute?.stop(); this.brute = null; this.cadreur?.arrete(); this.flux = null; this.gens = [];
+    this.flux?.getTracks().forEach((t) => t.stop()); this.brute?.stop(); this.brute = null; this.cadreur?.arrete(); this.flux = null; this.gens = []; this.attendus = [];
     try { this.verrou?.release(); } catch {} this.verrou = null;
     try { if (!this.ecran && navigator.audioSession) navigator.audioSession.type = "auto"; } catch {}
     this.change();
@@ -49,11 +54,13 @@ export class Visio {
     this.cadreur.mode = this.cadre; let s = null; try { s = await this.cadreur.demarre(this.brute); } catch {} if (!s) { this.cadreur.arrete(); return f; }
     return new MediaStream([...f.getAudioTracks(), s]);
   }
-  async cadrage(mode) { const avant = this.cadre; this.cadre = mode; this.cadreur.mode = mode; if (this.on && avant !== mode && (avant === "fixe" || mode === "fixe")) { this.zoom = 0; await this.repareCamera(true); } this.change(); }
+  async cadrage(mode) { const avant = this.cadre; this.cadre = mode; this.cadreur.mode = mode; await this.libre(); if (this.cadre !== mode) return; if (this.on && avant !== mode && (avant === "fixe" || mode === "fixe")) { this.zoom = 0; await this.repareCamera(true); } this.change(); }
   zoomInfo() { const t = this.brute, c = t?.getCapabilities?.().zoom; return c && c.max > c.min ? { min: c.min, max: Math.min(c.max, c.min * 6), pas: c.step || 0.1, v: t.getSettings().zoom ?? c.min } : null; }
   async zoome(v) { const t = this.brute; if (!t) return; this.zoom = v; try { await t.applyConstraints({ advanced: [{ zoom: v }] }); } catch {} }
   async objectifs() { try { return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput" && d.deviceId && d.label); } catch { return []; } }
+  async libre() { for (let i = 0; i < 60 && this.occupe; i++) await new Promise((r) => setTimeout(r, 100)); } // laisse finir le réglage de caméra en cours
   async retourne(objectif) { // l'autre côté, ou un objectif précis
+    await this.libre();
     if (!this.flux || this.occupe) return false; this.occupe = true; const avant = this.face, avantO = this.objectif; this.objectif = objectif || ""; this.zoom = 0; if (!objectif) this.face = avant === "user" ? "environment" : "user"; let ok = true;
     try {
       this.brute?.stop(); this.flux.getVideoTracks().forEach((t) => t.stop());
@@ -82,7 +89,7 @@ export class Visio {
     const moi = gens.find((g) => g.sid === this.sid); if (!moi) return; // le serveur ne nous a pas encore inscrits
     this.m = moi.m; const L = gens.filter((g) => (g.m === moi.m ? g.type !== moi.type && (g.type === "ecran" ? g : moi).coin : !(this.ecran && g.type === "ecran")));
     for (const g of L) { const p = this.P.get(g.sid); if (p) { p.g = g; p.vu = Date.now(); this.debit(p); this.sonEcran(p); } else this.ouvre(g); }
-    this.nettoie(L);
+    this.nettoie(L); for (const x of (this.attendus || []).splice(0)) this.recoit(x);
   }
   sonVers(g) { return g.type !== "ecran" || (!!g.son && g.m !== this.m); } // jamais ma propre voix sur mon écran
   sonEcran(p) { // l'autre maison vient de choisir où sort le son
@@ -97,7 +104,7 @@ export class Visio {
       const q = Date.now();
       for (const p of this.P.values()) if (p.g.type === "tel" && p.g.m !== this.m) { let n = 0; for (const r of p.pc.getReceivers()) if (r.track?.kind === "audio") for (const s of r.getSynchronizationSources?.() || []) n = Math.max(n, s.audioLevel || 0); if (n > 0.02) vu.set(p.id, q); }
       if (++tour % 3 === 0) { const p = [...this.P.values()].find((x) => x.g.type === "tel" && x.ok); if (p) p.pc.getStats().then((R) => R.forEach((x) => { if (x.type === "media-source" && x.kind === "audio" && x.audioLevel > 0.03 && this.mic && !this.tait) vu.set("moi", Date.now()); })).catch(() => {}); } // et moi
-      const l = [...vu].filter(([id, t]) => q - t < 700 && (id === "moi" || this.P.has(id))).map(([id]) => id).sort(), t = !!this.couper && l.some((id) => id !== "moi");
+      const l = [...vu].filter(([id, t]) => q - t < 700 && (id === "moi" || this.P.has(id))).map(([id]) => id).sort(), t = !!this.couper && [...vu].some(([id, x]) => id !== "moi" && this.P.has(id) && q - x < 700 + (this.traine || 0)); // le rétro joue en retard : on attend qu'il ait fini
       if (t !== !!this.tait) { this.tait = t; this.applique(); } if (l.join() !== avant) { avant = l.join(); this.parle?.(l); }
     }, 80);
   }
@@ -119,12 +126,17 @@ export class Visio {
     };
     if (p.chef) {
       for (const t of this.flux.getTracks()) {
-        const x = pc.addTransceiver(t, { direction: g.type === "ecran" ? "sendonly" : "sendrecv", streams: [this.flux] }); p.genre.set(x.sender, t.kind); if (t.kind === "audio" && g.type === "ecran") { p.son = this.sonVers(g); if (!p.son) x.sender.replaceTrack(null).catch(() => {}); }
+        const x = pc.addTransceiver(t, { direction: g.type === "ecran" ? "sendonly" : "sendrecv", streams: [this.part(t)] }); p.genre.set(x.sender, t.kind); if (t.kind === "audio" && g.type === "ecran") { p.son = this.sonVers(g); if (!p.son) x.sender.replaceTrack(null).catch(() => {}); }
         if (t.kind === "video") this.prefere(x, g.type === "ecran", this.simples.has(g.sid));
       }
       this.offre(p);
     }
     this.change(); return p;
+  }
+  /* Image et son voyagent séparément : sinon, le retard de l'un retient l'autre, jusqu'à plusieurs secondes. */
+  part(t) { return ((this.parts ||= {})[t.kind] ||= new MediaStream()); }
+  refais(id) { // trop de retard accumulé : on repart d'une liaison neuve
+    const p = this.P.get(id); if (!p) return; const g = p.g; this.refaits = (this.refaits || 0) + 1; if (p.chef) { this.dire(id, { ferme: 1 }); this.ouvre(g); } else { this.ferme(id); this.dire(id, { refais: 1 }); } this.change();
   }
   autreFormat(id) { const p = this.P.get(id); if (!p || p.g.type !== "tel") return; this.ferme(id); this.dire(id, { simple: 1 }); this.change(); } // l'écran reçoit l'image sans réussir à l'afficher
   prefere(x, ecran, simple) { // H.264 d'abord vers le rétro : c'est le format que ces boîtiers décodent le mieux
@@ -135,9 +147,13 @@ export class Visio {
   async offre(p, re) { try { await p.pc.setLocalDescription(await p.pc.createOffer(re ? { iceRestart: true } : {})); this.dire(p.id, { sdp: p.pc.localDescription }); } catch {} }
   recoit(m) { this.suite = (this.suite || Promise.resolve()).then(() => this.traite(m)).catch(() => {}); }
   async traite({ de, d }) {
-    if (!this.on || !this.pret || !d) return; let p = this.P.get(de);
+    if (!this.on || !d) return; if (!this.pret) { if ((this.attendus ||= []).length < 80) this.attendus.push({ de, d }); return; } // arrivé avant que cet appareil soit prêt : gardé, pas perdu
+    let p = this.P.get(de);
     if (!p) { const g = this.gens.find((x) => x.sid === de); if (!g || !d.sdp) return; p = this.ouvre(g); }
     const pc = p.pc;
+    if (d.ferme) { if (!p.chef) this.ferme(de); return; }
+    if (d.refais) { if (p.chef) this.ouvre(p.g); return; }
+    if ("pause" in d) { p.pause = !!d.pause; this.change(); return; }
     if (d.simple) { if (p.chef && !this.simples.has(de)) { this.simples.add(de); this.ouvre(p.g); } return; }
     if (d.re) { if (p.chef) await this.offre(p, true); return; }
     if (Number.isInteger(d.niveau)) { p.niveau = Math.max(0, Math.min(NIVEAUX.length - 1, d.niveau)); this.debit(p); return; }
@@ -145,7 +161,7 @@ export class Visio {
       if (d.sdp.type === "offer" && p.chef) return; if (d.sdp.type === "answer" && pc.signalingState !== "have-local-offer") return;
       await pc.setRemoteDescription(d.sdp); for (const c of p.file.splice(0)) await pc.addIceCandidate(c).catch(() => {});
       if (d.sdp.type === "offer") {
-        if (!this.ecran && !p.genre.size) for (const t of this.flux.getTracks()) p.genre.set(pc.addTrack(t, this.flux), t.kind);
+        if (!this.ecran && !p.genre.size) for (const t of this.flux.getTracks()) p.genre.set(pc.addTrack(t, this.part(t)), t.kind);
         await pc.setLocalDescription(await pc.createAnswer()); this.dire(de, { sdp: pc.localDescription });
       }
       this.debit(p);
@@ -161,9 +177,10 @@ export class Visio {
     try { const q = e.getParameters(); if (!q.encodings?.length) { p.regle = ""; return; } Object.assign(q.encodings[0], { maxBitrate: n.d, maxFramerate: n.i, scaleResolutionDownBy: ech }); await e.setParameters(q); } catch { p.regle = ""; }
   }
   veilleSur() {
-    if (!this.on || !this.pret) return; this.repareCamera(); if (!this.ecran && !document.hidden) this.ecranAllume();
+    if (!this.on || !this.pret) return; this.repareCamera(); this.pause(); if (!this.ecran && !document.hidden) this.ecranAllume();
     if (this.gens.some((g) => g.sid === this.sid)) this.accorde(this.gens, this.codec);
-    for (const p of this.P.values()) if (!p.ok && !p.lent && Date.now() - p.ne > 15000) { p.lent = true; this.change(); }
+    for (const p of [...this.P.values()]) if (p.chef && !p.ok && p.pc.signalingState === "have-local-offer" && Date.now() - p.ne > 6000 && (p.essais || 0) < 6) { this.dire(p.id, { ferme: 1 }); const n = this.ouvre(p.g); n.essais = (p.essais || 0) + 1; n.debut = p.debut || p.ne; n.lent = p.lent; } // sans réponse : on repropose
+    for (const p of this.P.values()) if (!p.ok && !p.lent && Date.now() - (p.debut || p.ne) > 15000) { p.lent = true; this.change(); }
   }
 
   /* ---- mesures ---- */
@@ -176,11 +193,14 @@ export class Visio {
         if (x.type === "inbound-rtp" && x.kind === "video") {
           Object.assign(N, { q: x.timestamp, dec: x.framesDecoded, jet: x.framesDropped, gel: x.freezeCount, oct: x.bytesReceived, tps: x.totalDecodeTime, rec: x.packetsReceived, per: x.packetsLost }); const s = dt(x.timestamp, A.q) / 1000 || 1, img = dt(x.framesDecoded, A.dec);
           Object.assign(o, { l: x.frameWidth || 0, h: x.frameHeight || 0, ips: A.q ? Math.round(img / s) : 0, jetees: dt(x.framesDropped, A.jet), gels: dt(x.freezeCount, A.gel), kbps: A.q ? Math.round((dt(x.bytesReceived, A.oct) * 8) / 1000 / s) : 0, decode: img ? Math.round((dt(x.totalDecodeTime, A.tps) * 1000) / img) : 0, perte: Math.round((100 * dt(x.packetsLost, A.per)) / Math.max(1, dt(x.packetsReceived, A.rec) + dt(x.packetsLost, A.per))), codec: (T.get(x.codecId)?.mimeType || "").split("/")[1] || "", premiere: !A.q });
+          N.vd = x.jitterBufferDelay; N.ve = x.jitterBufferEmittedCount; const e = dt(N.ve, A.ve); if (A.ve !== undefined && e) o.retard = Math.round((dt(N.vd, A.vd) * 1000) / e);
         }
+        if (x.type === "inbound-rtp" && x.kind === "audio") { N.ao = x.bytesReceived; o.audio = A.ao !== undefined && x.bytesReceived > A.ao; N.ad = x.jitterBufferDelay; N.ae = x.jitterBufferEmittedCount; const e = dt(N.ae, A.ae); if (A.ae !== undefined && e) o.retardSon = Math.round((dt(N.ad, A.ad) * 1000) / e); } // le son arrive-t-il vraiment ?
         if (x.type === "outbound-rtp" && x.kind === "video") { N.oq = x.timestamp; N.oo = x.bytesSent; const s = dt(x.timestamp, A.oq) / 1000 || 1; Object.assign(o, { el: x.frameWidth || 0, eh: x.frameHeight || 0, eips: Math.round(x.framesPerSecond || 0), ekbps: A.oq ? Math.round((dt(x.bytesSent, A.oo) * 8) / 1000 / s) : 0, frein: x.qualityLimitationReason || "", ecodec: (T.get(x.codecId)?.mimeType || "").split("/")[1] || "" }); }
         if (x.type === "candidate-pair" && x.state === "succeeded" && (x.nominated || x.selected) && x.currentRoundTripTime !== undefined) { o.delai = Math.round(x.currentRoundTripTime * 1000); o.relais = T.get(x.localCandidateId)?.candidateType === "relay" || T.get(x.remoteCandidateId)?.candidateType === "relay"; }
       });
       p.avant = N; p.mesure = o; L.push(o);
+      p.tard = Math.max(o.retard || 0, o.retardSon || 0) > 900 ? (p.tard || 0) + 1 : 0; if (p.tard >= 3 && Date.now() - (this.refaitA || 0) > 60000) { this.refaitA = Date.now(); this.refais(p.id); }
     }
     return L;
   }

@@ -36,7 +36,7 @@ export default {
     if (m && !CLE.test(m[1])) return Response.redirect(url.origin + "/", 302);
     if (m?.[2]) return new Response(JSON.stringify({
       name: "Visio Family", short_name: "Visio Family", lang: "fr", id: "/f/" + m[1], start_url: "/f/" + m[1], scope: "/", display: "standalone",
-      background_color: "#EAF0F5", theme_color: "#EAF0F5",
+      background_color: "#FFFFFF", theme_color: "#FFFFFF",
       icons: [...[192, 512].map((t) => ({ src: `/icons/icone-${t}.png`, sizes: `${t}x${t}`, type: "image/png", purpose: "any" })), { src: "/icons/masque-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" }],
     }), { headers: { "content-type": "application/manifest+json", ...ENTETES, "cache-control": "no-store" } });
     const fichier = m ? "/index.html" : p === "/" ? "/prive.html" : p === "/ecran" ? "/ecran.html" : p;
@@ -142,23 +142,23 @@ export class Famille extends DurableObject {
   accepte(a) { return a.r === "m" && !!this.d.membres[a.m]?.app[a.a]?.ok; }
   dansAppel(T = this.tous()) { // un appareil par maison, plus son écran
     const l = [];
-    for (const { ws, a } of T) if (a.s && this.accepte(a)) l.push({ ws, sid: a.s, m: a.m, nom: this.d.membres[a.m].nom || "Sans nom", type: "tel", main: !!a.main });
+    for (const { ws, a } of T) if (a.s && this.accepte(a)) l.push({ ws, sid: a.s, m: a.m, nom: this.d.membres[a.m].nom || "Sans nom", c: Object.keys(this.d.membres).indexOf(a.m) % 5, type: "tel", main: !!a.main });
     for (const { ws, a } of T) if (a.r === "e" && a.s && this.d.ecrans[a.e]) { const m = this.d.ecrans[a.e].m; if (l.some((x) => x.type === "tel" && x.m === m)) l.push({ ws, sid: a.s, m, nom: this.d.ecrans[a.e].nom, type: "ecran", son: !!this.d.ecrans[a.e].son, coin: this.d.ecrans[a.e].coin !== false, ct: this.d.ecrans[a.e].ct || "p" }); }
     return l;
   }
   diffuse(sauf) {
     const T = this.tous().filter((x) => x.ws !== sauf), D = this.d, C = this.dansAppel(T);
     if (D.appel && !C.some((x) => x.type === "tel")) { D.appel = null; this.garde(); }
-    const gens = C.map(({ sid, m, nom, type, son, coin, ct, main }) => ({ sid, m, nom, type, ...(main ? { main } : {}), ...(type === "ecran" ? { son, coin, ct } : {}) })), appel = D.appel ? { depuis: D.appel.depuis, par: D.appel.par, gens, sonne: D.appel.sonne ? { ...D.appel.sonne, age: Date.now() - D.appel.sonne.q } : null } : null;
+    const gens = C.map(({ sid, m, nom, c, type, son, coin, ct, main }) => ({ sid, m, nom, c, type, ...(main ? { main } : {}), ...(type === "ecran" ? { son, coin, ct } : {}) })), appel = D.appel ? { depuis: D.appel.depuis, par: D.appel.par, gens, sonne: D.appel.sonne ? { ...D.appel.sonne, age: Date.now() - D.appel.sonne.q } : null } : null;
     const la = new Set(T.filter((x) => this.accepte(x.a)).map((x) => x.a.m)), ecransLa = new Map(T.filter((x) => x.a.r === "e").map((x) => [x.a.e, x.a.ver || ""]));
     const appsLa = new Set(T.filter((x) => x.a.r === "m").map((x) => x.a.a));
-    const famille = Object.entries(D.membres).map(([id, M]) => ({ id, nom: M.nom || "Sans nom", la: la.has(id), joignable: Object.values(M.app).some((x) => x.ok && x.push) }));
+    const famille = Object.entries(D.membres).map(([id, M], i) => ({ id, nom: M.nom || "Sans nom", c: i % 5, la: la.has(id), joignable: Object.values(M.app).some((x) => x.ok && x.push) }));
     for (const { ws, a } of T) {
       if (a.r === "x") continue;
-      if (a.r === "e") { const e = D.ecrans[a.e]; if (e) this.dit(ws, { t: "etat", v: VERSION, ecran: true, z: e.z || 100, son: !!e.son, vol: e.vol || {}, ct: e.ct || "p", pos: e.pos || "bd", cote: e.cote || "d", ordre: e.ordre || [], vue: e.vue || "egal", qui: e.qui || "", nom: e.nom, m: e.m, maison: D.membres[e.m]?.nom || "", appel, codec: D.codec, amb: D.membres[e.m]?.amb || "saison" }); continue; }
+      if (a.r === "e") { const e = D.ecrans[a.e]; if (e) this.dit(ws, { t: "etat", v: VERSION, ecran: true, z: e.z || 100, son: !!e.son, coul: e.coul || "vif", vol: e.vol || {}, ct: e.ct || "p", pos: e.pos || "bd", cote: e.cote || "d", ordre: e.ordre || [], vue: e.vue || "egal", qui: e.qui || "", nom: e.nom, m: e.m, maison: D.membres[e.m]?.nom || "", appel, codec: D.codec, amb: D.membres[e.m]?.amb || "saison" }); continue; }
       const M = D.membres[a.m]; if (!M) continue;
       if (!this.accepte(a)) { this.dit(ws, { t: "etat", v: VERSION, attente: true, nom: M.nom }); continue; }
-      const ecrans = Object.entries(D.ecrans).filter(([, e]) => e.m === a.m).map(([id, e]) => ({ id, nom: e.nom, la: ecransLa.has(id), v: ecransLa.get(id) || "", z: e.z || 100, son: !!e.son, coin: e.coin !== false, ct: e.ct || "p", pos: e.pos || "bd", cote: e.cote || "d", ordre: e.ordre || [], vue: e.vue || "egal", qui: e.qui || "" }));
+      const ecrans = Object.entries(D.ecrans).filter(([, e]) => e.m === a.m).map(([id, e]) => ({ id, nom: e.nom, la: ecransLa.has(id), v: ecransLa.get(id) || "", z: e.z || 100, coul: e.coul || "vif", son: !!e.son, coin: e.coin !== false, ct: e.ct || "p", pos: e.pos || "bd", cote: e.cote || "d", ordre: e.ordre || [], vue: e.vue || "egal", qui: e.qui || "" }));
       this.dit(ws, { t: "etat", v: VERSION, moi: a.m, app: a.a, nom: M.nom, amb: M.amb || "saison", chef: !!M.chef, vapid: this.vapid.pub, push: !!M.app[a.a].push, famille, ecrans, appel, codec: D.codec, relais: !!(this.env.TURN_KEY_ID && this.env.TURN_KEY_API_TOKEN),
         gestion: M.chef ? Object.entries(D.membres).map(([id, x]) => ({ id, nom: x.nom || "Sans nom", chef: !!x.chef, cle: x.cle, app: Object.entries(x.app).map(([i, y]) => ({ id: i, nom: y.nom, qui: y.qui, ok: y.ok, vu: y.vu, ver: y.ver || "", la: appsLa.has(i) })) })) : undefined });
     }
@@ -232,12 +232,15 @@ export class Famille extends DurableObject {
       if (q.t === "majecran") { for (const x of this.tous()) if (x.a.r === "e" && x.a.e === q.id) this.dit(x.ws, { t: "recharge" }); return; }
       if (q.t === "sonecran") { for (const i in D.ecrans) if (D.ecrans[i].m === a.m) D.ecrans[i].son = i === q.id && !!q.on; } // un seul endroit joue le son dans une maison
       else if (q.t === "coin") { if (q.on !== undefined) { e.coin = !!q.on; e.ct = ["m", "t"].includes(q.ct) ? q.ct : "p"; } if (["bd", "bg", "hd", "hg"].includes(q.pos)) e.pos = q.pos; }
-      else if (q.t === "vue") { if (["egal", "petite", "moyenne", "seul"].includes(q.v)) e.vue = q.v; if (["d", "g", "b"].includes(q.cote)) e.cote = q.cote; if (Array.isArray(q.ordre)) e.ordre = q.ordre.filter((x) => Object.hasOwn(D.membres, String(x))).slice(0, 12); if (q.qui !== undefined) e.qui = Object.hasOwn(D.membres, String(q.qui)) ? q.qui : ""; }
+      else if (q.t === "vue") { if (["egal", "petite", "moyenne", "seul"].includes(q.v)) e.vue = q.v; if (["nat", "vif", "fort"].includes(q.coul)) e.coul = q.coul; if (["d", "g", "b"].includes(q.cote)) e.cote = q.cote; if (Array.isArray(q.ordre)) e.ordre = q.ordre.filter((x) => Object.hasOwn(D.membres, String(x))).slice(0, 12); if (q.qui !== undefined) e.qui = Object.hasOwn(D.membres, String(q.qui)) ? q.qui : ""; }
       else if (q.t === "volecran") { if (!Object.hasOwn(D.membres, String(q.m))) return; (e.vol ||= {})[q.m] = Math.max(0, Math.min(1, +q.n || 0)); }
       else e.z = Math.max(80, Math.min(100, Math.round(+q.z / 2) * 2 || 100)); await this.garde();
     } else if (!chef) return;
     else if (q.t === "majapp") { // mettre à jour les appareils des autres ; pendant un appel, ils attendent la fin
       let n = 0; for (const x of this.tous()) if (x.ws !== ws && (x.a.r === "m" ? !q.app || x.a.a === q.app : x.a.r === "e" && !q.app)) { this.dit(x.ws, { t: "recharge" }); n++; }
+      if (q.app) for (const x of this.tous()) if (x.a.a === q.app && x.a.r === "m") { const v = (D.membres[x.a.m]?.app[q.app]?.ver || "0").split(".").map(Number); // les versions d'avant la 0.2.1 ne savent pas se mettre à jour à distance
+        if (v[0] === 0 && (v[1] < 2 || (v[1] === 2 && v[2] < 1) || v.length < 3)) return this.dit(ws, { t: "info", m: "Version trop ancienne pour le faire à distance. Sur cet appareil : raccroche, ferme l’appli, puis rouvre-la." });
+        if (x.a.s) return this.dit(ws, { t: "info", m: "Cet appareil est en appel : il se mettra à jour dès qu’il aura raccroché." }); }
       return this.dit(ws, { t: "info", m: n ? "Mise à jour demandée." : "Cet appareil est fermé : il se mettra à jour à sa prochaine ouverture." });
     }
     else if (q.t === "codec") { D.codec = ["auto", "vp8"].includes(q.v) ? q.v : "auto"; await this.garde(); }
