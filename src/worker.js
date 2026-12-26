@@ -159,7 +159,7 @@ export class Famille extends DurableObject {
       const M = D.membres[a.m]; if (!M) continue;
       if (!this.accepte(a)) { this.dit(ws, { t: "etat", v: VERSION, attente: true, nom: M.nom }); continue; }
       const ecrans = Object.entries(D.ecrans).filter(([, e]) => e.m === a.m).map(([id, e]) => ({ id, nom: e.nom, la: ecransLa.has(id), v: ecransLa.get(id) || "", z: e.z || 100, coul: e.coul || "vif", son: !!e.son, coin: e.coin !== false, ct: e.ct || "p", pos: e.pos || "bd", cote: e.cote || "d", ordre: e.ordre || [], vue: e.vue || "egal", qui: e.qui || "" }));
-      this.dit(ws, { t: "etat", v: VERSION, moi: a.m, app: a.a, nom: M.nom, amb: M.amb || "saison", chef: !!M.chef, vapid: this.vapid.pub, push: !!M.app[a.a].push, famille, ecrans, appel, codec: D.codec, relais: !!(this.env.TURN_KEY_ID && this.env.TURN_KEY_API_TOKEN),
+      this.dit(ws, { t: "etat", v: VERSION, moi: a.m, app: a.a, nom: M.nom, amb: M.amb || "saison", chef: !!M.chef, vapid: this.vapid.pub, push: !!M.app[a.a].push, famille: famille.map((f) => (T.some((x) => x.a.m === f.id && x.a.auto?.includes(a.m) && this.accepte(x.a)) ? { ...f, auto: true } : f)), ecrans, appel, codec: D.codec, relais: !!(this.env.TURN_KEY_ID && this.env.TURN_KEY_API_TOKEN),
         gestion: M.chef ? Object.entries(D.membres).map(([id, x]) => ({ id, nom: x.nom || "Sans nom", chef: !!x.chef, cle: x.cle, app: Object.entries(x.app).map(([i, y]) => ({ id: i, nom: y.nom, qui: y.qui, ok: y.ok, vu: y.vu, ver: y.ver || "", la: appsLa.has(i) })) })) : undefined });
     }
   }
@@ -202,6 +202,9 @@ export class Famille extends DurableObject {
       const C = this.dansAppel(), k = propre(q.k, 12), nom = D.membres[a.m].nom || "Sans nom"; if (!C.some((x) => x.ws === ws)) return;
       if (q.t === "deguise") { const x = C.find((y) => y.sid === q.pour && y.type === "tel"); if (x) this.dit(x.ws, { t: "deguise", k, par: nom, moi: x.ws === ws }); }
       else for (const x of C) this.dit(x.ws, { t: q.t, k, nom, moi: x.ws === ws }); return;
+    }
+    if (q.t === "auto") { // cet appareil répond tout seul à ces personnes ; oublié dès qu'il se ferme
+      const l = (Array.isArray(q.l) ? q.l : []).filter((x) => Object.hasOwn(D.membres, String(x)) && x !== a.m).slice(0, 12); ws.serializeAttachment({ ...a, auto: l.length ? l : undefined }); return this.diffuse();
     }
     if (q.t === "main") { if (!a.s) return; ws.serializeAttachment({ ...a, main: !!q.on }); return this.diffuse(); }
     if (q.t === "rejoindre") {

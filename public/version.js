@@ -1,5 +1,6 @@
-export const VERSION = "0.5.0";
+export const VERSION = "0.6.0";
 export const HISTORIQUE = [
+  ["0.6.0", "26/12/2026", ["Réponse automatique : une tablette posée chez quelqu’un décroche toute seule, seulement pour les personnes choisies (Réglages, onglet Famille)", "Compte à rebours visible avant de répondre, jamais la nuit, et la caméra s’éteint quand tout le monde est parti", "Écran sombre avec l’heure quand la tablette attend"]],
   ["0.5.0", "26/12/2026", ["S’amuser : cœurs, rires, bravos, étoiles, bisous et confettis qui volent sur tous les écrans", "Photo de famille : 3, 2, 1, et toutes les maisons sur une seule image à garder", "Déguisements : bonnet de Noël, barbe, couronne, lunettes, moustache, lapin, chapeaux. Sur toi ou sur les autres", "Sonneries au choix quand on t’appelle, et tonalité au choix quand tu appelles", "Lever la main est maintenant dans S’amuser"]],
   ["0.4.2", "26/12/2026", ["Accueil refait, plus léger", "Tourne ton téléphone : la personne passe toute seule en grand écran, et un message le rappelle à tout le monde", "Plein écran : touche l’image de quelqu’un pour la voir en grand, touche encore pour revenir", "En plein écran, l’image reçue est plus nette", "Le bilan du dernier appel reste disponible après avoir raccroché"]],
   ["0.4.1", "26/12/2026", ["Correction : ton micro était presque toujours coupé quand le son sortait du grand écran", "Bouton pour tester le son du grand écran", "Le bilan dit si le son est reçu, joué ou silencieux"]],
